@@ -26,9 +26,9 @@
 import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
-import { atTime, count, DRAFT, fromWhom, inWords, kindOf, levels, LICENCE,
-    many, METHOD, pairName, readTlds, SITE, tally, why, zoneState } from
-    "./words.ts";
+import { allTlds, atTime, count, DRAFT, fromWhom, inWords, kindOf, levels, LICENCE,
+    many, METHOD, offerOf, offerWords, pairName, proofPath, readTlds, SITE,
+    tally, why, zoneName, zonePath, zoneState } from "./words.ts";
 
 // Columns lined up, the first to the left and the others too, with no
 // blanks at the ends of lines.
@@ -64,14 +64,17 @@ const names = (data: Data, p: Pair): string[] => [String(p.algorithm),
 const TERMS_LINE = `CC BY 4.0, ${LICENCE}\n`;
 
 export function front(data: Data): string {
+	const there = allTlds(data);
 	const pairs = [...tally(data.sightings).values()].sort((a, b) =>
 	    a.algorithm - b.algorithm || a.digestType - b.digestType);
 	return `DS parameters across the TLDs\n${SITE}/\n\n` + wrap(
-	    `The ${many(readTlds(data), "TLD")} whose zones we have read, and in ` +
+	    `The ${many(readTlds(data), "TLD")} whose zones we have read` +
+	    `${there === null ? "" : `, of ${count(there)}`}, and in ` +
 	    "how many of them each pair of algorithm and digest type is seen; " +
-	    "and whether the draft would have registries accept it. Method: " +
+	    "and whether the proposed rules would have registries accept it. " +
+	    "Method: " +
 	    `${SITE}/method.txt`) + "\n" + table([["ALG", "NAME", "DIGEST",
-	    "NAME", "TLDS", "FIRST", "DRAFT"], ...pairs.map((p) =>
+	    "NAME", "TLDS", "FIRST", "PROPOSED"], ...pairs.map((p) =>
 		[...names(data, p), String(p.tlds), p.first, verdict(data, p)])]) +
 	    "\nTo be accepted, but not observed anywhere:\n" +
 	    [...data.registries.accepted("algorithms"),
@@ -79,18 +82,20 @@ export function front(data: Data): string {
 		!data.sightings.some((s) => (v.which === "algorithms" ?
 		    s.algorithm : s.digestType) === v.value))
 		.map((v) => `  ${kindOf(v)} ${v.value} ${v.name}\n`).join("") +
-	    `\nOne TLD: ${SITE}/ds/tld/com.txt\n${TERMS_LINE}`;
+	    `\nThe proposed rules: ${DRAFT}\n` +
+	    `One TLD: ${SITE}/ds/tld/com.txt\n${TERMS_LINE}`;
 }
 
 export function everyTld(data: Data): string {
 	const list = (s: number[]) => [...new Set(s)].sort((a, b) => a - b)
 	    .join(",") || "-";
 	const seen = new Map<string, Sighting[]>();
-	for (const s of data.sightings)
+	for (const s of [...data.root?.sightings ?? [], ...data.sightings])
 		seen.set(s.tld, [...seen.get(s.tld) ?? [], s]);
-	return `All TLDs that CZDS has offered us\n\n` + table([["TLD",
+	return `All TLDs whose zones we have been offered\n\n` + table([["TLD",
 	    "LAST READ", "DELEGATIONS", "SIGNED", "ALGORITHMS", "DIGEST TYPES"],
-	    ...data.tlds.map((t) => {
+	    ...[...data.root === null ? [] : [data.root.zone],
+		...data.tlds].map((t) => {
 		const s = seen.get(t.tld) ?? [];
 		return [t.tld, t.lastRead ?? "never",
 		    String(t.delegations ?? "-"), String(t.signed ?? "-"),
@@ -101,17 +106,19 @@ export function everyTld(data: Data): string {
 
 export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	const proved = new Map(proofs.map((p) => [key(p), p]));
-	return `.${t.tld}\n${SITE}/ds/tld/${t.tld}\n\n` +
+	const offer = offerOf(t);
+	return `${zoneName(t.tld)}\n${SITE}${zonePath(t.tld)}\n\n` +
 	    wrap(zoneState(t, data.asked).join(" ")) + "\n" +
+	    (offer === null ? "" : `${wrap(offerWords(offer))}${offer.offered}\n\n`) +
 	    (data.sightings.length === 0 ? "Nothing observed.\n" :
 	    table([["ALG", "NAME", "DIGEST", "NAME", "DELEGATIONS", "FIRST",
-		"LAST", "PROOF", "DRAFT"], ...data.sightings.map((s) => {
+		"LAST", "PROOF", "PROPOSED"], ...data.sightings.map((s) => {
 		const p = proved.get(key(s));
 		return [...names(data, s), count(s.delegations), s.first, s.last,
 		    p === undefined ? "-" :
 		    new Date(p.lastAt).toISOString().slice(0, 10),
 		    verdict(data, s)];
-	    })])) + `\nProofs: ${SITE}/ds/proof/${t.tld}/ALG-DIGEST.txt\n` +
+	    })])) + `\nProofs: ${SITE}${proofPath(t.tld, "ALG-DIGEST")}.txt\n` +
 	    TERMS_LINE;
 }
 
@@ -122,8 +129,8 @@ export function oneValue(data: Data, v: Value): string {
 	    c.toUpperCase()) + "\n" + wrap(`IANA: ${v.description}; ${levels(v)
 	    .map(([what, level]) => `${what} ${level ?? "no level"}`)
 	    .join(", ")}. ` + (v.deny.length === 0 ?
-	    "The draft would have registries accept it." :
-	    `The draft would have registries deny it: ${why([v])}.`)) + "\n" +
+	    "The proposed rules would have registries accept it." :
+	    `The proposed rules would have registries deny it: ${why([v])}.`)) + "\n" +
 	    (mine.length === 0 ? "Not observed.\n" : table([["TLD", "ALG", "NAME",
 		"DIGEST", "NAME", "FIRST", "LAST"], ...mine.map((s) =>
 		[s.tld, ...names(data, s), s.first, s.last])])) +
@@ -136,16 +143,16 @@ export function proof(data: Data, tld: string, p: Pair, first: Stored,
 	const shown = (s: Stored, title: string) => `${title}: ${atTime(s.at)}\n` +
 	    `From: ${fromWhom(s.server)}\nVerdict: ${s.verdict}\n\n` +
 	    `${s.records.join("\n")}\n\n`;
-	return `.${tld}: ${pairName(registries.value("algorithms", p.algorithm),
+	return `${zoneName(tld)}: ${pairName(registries.value("algorithms", p.algorithm),
 	    registries.value("digests", p.digestType))}\n\n${
 	    wrap(latest.notice)}\n${shown(latest, "Latest proof")}${
 	    first.at === latest.at ? "" : shown(first, "First proof")
-	    }Every answer: ${SITE}/ds/proof/${tld}/${key(p)}/latest.json\n`;
+	    }Every answer: ${SITE}${proofPath(tld, key(p))}/latest.json\n`;
 }
 
 export function method(): string {
 	return METHOD.map(([title, text]) => `${title}\n\n${wrap(text)}`)
-	    .join("\n") + `\nThe draft: ${DRAFT}\n`;
+	    .join("\n") + `\nThe proposed rules: ${DRAFT}\n`;
 }
 
 // JSON
@@ -156,7 +163,7 @@ const about = { source: SITE, licence: LICENCE,
 const valueJson = (v: Value) => ({ value: v.value, name: v.name,
     description: v.description,
     ...Object.fromEntries(levels(v).map(([w, l]) => [w, l])),
-    draft: v.deny.length === 0 ? "accept" : "deny", because: v.deny });
+    proposed: v.deny.length === 0 ? "accept" : "deny", because: v.deny });
 
 export function frontJson(data: Data): unknown {
 	const { registries } = data;
@@ -167,29 +174,31 @@ export function frontJson(data: Data): unknown {
 		return [...values].sort((a, b) => a - b)
 		    .map((v) => valueJson(registries.value(which, v)));
 	};
-	return { ...about, asked: data.asked, tldsRead: readTlds(data),
+	return { ...about, asked: data.asked, tldsInRootZone: allTlds(data),
+	    tldsRead: readTlds(data),
 	    iana: { algorithms: registries.algorithms.updated,
 		digestTypes: registries.digests.updated },
 	    algorithms: seen("algorithms"), digestTypes: seen("digests"),
 	    pairs: [...tally(data.sightings).values()].map((p) => ({ ...p,
-		draft: registries.denies(p).length === 0 ? "accept" : "deny" })),
+		proposed: registries.denies(p).length === 0 ? "accept" : "deny" })),
 	    tlds: data.tlds.map((t) => ({ tld: t.tld, lastRead: t.lastRead,
-		lastOffered: t.lastOffered, delegations: t.delegations,
+		source: t.source, lastOffered: t.lastOffered,
+		delegations: t.delegations,
 		signed: t.signed })) };
 }
 
 export function oneTldJson(data: Data, t: Tld, proofs: ProofRow[]): unknown {
 	const proved = new Map(proofs.map((p) => [key(p), p]));
 	const iso = (ms: number) => new Date(ms).toISOString();
-	return { ...about, ...t, pairs: data.sightings.map((s) => {
+	return { ...about, ...t, offer: offerOf(t), pairs: data.sightings.map((s) => {
 		const { tld: _, ...rest } = s;
 		const p = proved.get(key(s));
 		return { ...rest,
-		    draft: data.registries.denies(s).length === 0 ? "accept" :
+		    proposed: data.registries.denies(s).length === 0 ? "accept" :
 			"deny",
 		    proof: p === undefined ? null : { first: iso(p.firstAt),
 			latest: iso(p.lastAt), verdict: p.lastVerdict,
-			url: `${SITE}/ds/proof/${t.tld}/${key(s)}/latest.json` } };
+			url: `${SITE}${proofPath(t.tld, key(s))}/latest.json` } };
 	}) };
 }
 

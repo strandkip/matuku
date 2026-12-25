@@ -25,9 +25,13 @@
  * the answers needed to validate it from the root zone's keys. CZDS says
  * where to look; this is what the DNS itself says (decision 0002).
  *
- * The query goes over TCP to one of the TLD's own servers, or, if none
- * can be reached from a Worker, over DoH to a public resolver, and the
- * proof says which. A proof is kept only if it validates here, unless
+ * The query goes over TCP to one of the TLD's own servers. It is what a
+ * resolver would send: the name's SOA, with RD clear and DO set, which gets
+ * a referral with the DS and its signature. Not every server does well with
+ * a query for the DS itself, so that is asked only of one that also has the
+ * child zone, and so does not refer. If no server can be reached from a
+ * Worker, a public resolver is asked for the DS over DoH. The proof says
+ * which was asked, and what. A proof is kept only if it validates here, unless
  * its algorithm is one that Workers cannot check, which it says.
  */
 
@@ -42,7 +46,7 @@ import { decodeMessage, encodeQuery, parseName, type Message } from
 import { unread, type Candidates, type Report } from "./report.ts";
 import type { Store } from "./store.ts";
 
-const A = 1, NS = 2, AAAA = 28, DS = 43, RRSIG = 46, DNSKEY_TYPE = 48;
+const A = 1, NS = 2, SOA = 6, AAAA = 28, DS = 43, RRSIG = 46, DNSKEY_TYPE = 48;
 
 const TIMEOUT = 10_000;
 // A name whose DS has gone since the zone was made is passed over for
@@ -70,7 +74,8 @@ export interface Proof {
 	// "valid", or "unsupported" if a signature on the way has an
 	// algorithm that cannot be checked here.
 	verdict: Verdict;
-	// The DS, then the DNSKEY and DS of the TLD, then the root's DNSKEY.
+	// The one with the DS, then the DNSKEY and DS of the TLD, then the
+	// root's DNSKEY. A proof from the root zone has only the first and last.
 	answers: Received[];
 }
 
@@ -117,7 +122,10 @@ export class Prover {
 		let left = wanted.filter((w) => w.names.length > 0);
 		for (let i = 0; i < MAX_NAMES && left.length > 0; i++) {
 			const asked: [string, number][] = left.map(
-			    (w) => [w.names[i]!, DS]);
+			    (w) => [w.names[i]!, SOA]);
+			// The root zone's own keys are the ones that all else needs.
+			if (zone.length === 0)
+				keys ??= await this.trustedRoot();
 			if (keys === null)
 				asked.unshift([tld, DNSKEY_TYPE]);
 			const answers = await this.ask(servers, asked);
@@ -127,6 +135,15 @@ export class Prover {
 				const own = answers.shift()!;
 				keys = await this.keys(tld, own instanceof Error ?
 				    await this.resolve(tld, DNSKEY_TYPE) : own);
+			}
+			// A server that has the child zone too answers from it.
+			const child = left.map((_, j) => j).filter((j) =>
+			    answersItself(answers[j]!));
+			if (child.length > 0) {
+				const again = await this.ask(servers, child.map(
+				    (j) => [left[j]!.names[i]!, DS]));
+				for (const [k, j] of child.entries())
+					answers[j] = again[k]!;
 			}
 			const next: typeof left = [];
 			for (const [j, w] of left.entries()) {
@@ -179,7 +196,9 @@ export class Prover {
 		    a !== undefined && !isCloudflare(a)).slice(0, MAX_SERVERS);
 	}
 
-	// Ask the first of the servers that answers, or else the resolver.
+	// Ask the first of the servers that answers, or else the resolver, which
+	// gives no referrals, so it is asked for the DS where they are asked for
+	// the SOA.
 	private async ask(servers: string[], questions: [string, number][]):
 	    Promise<(Received | Error)[]> {
 		while (servers.length > 0) {
@@ -197,7 +216,7 @@ export class Prover {
 			servers.shift();
 		}
 		return Promise.all(questions.map(([name, type]) =>
-		    this.resolve(name, type).catch((e: Error) => e)));
+		    this.resolve(name, type === SOA ? DS : type).catch((e: Error) => e)));
 	}
 
 	private async resolve(name: string, type: number): Promise<Received> {
@@ -211,11 +230,7 @@ export class Prover {
 	// its DS in the root zone.
 	private async keys(tld: string, dnskey: Received | Error):
 	    Promise<Keys> {
-		this.root ??= this.rootKeys().catch((e) => {
-			this.root = null;
-			throw e;
-		});
-		const root = await this.root;
+		const root = await this.trustedRoot();
 		const zone = lowerName(parseName(tld));
 		const ds = await this.resolve(tld, DS);
 		const above = await this.check(ds, zone, DS, [], root);
@@ -227,6 +242,14 @@ export class Prover {
 		return { keys: own.keys, verdict: worse(root.verdict,
 		    worse(above, own.verdict)),
 		    answers: [dnskey as Received, ds, ...root.answers] };
+	}
+
+	private trustedRoot(): Promise<Keys> {
+		this.root ??= this.rootKeys().catch((e) => {
+			this.root = null;
+			throw e;
+		});
+		return this.root;
 	}
 
 	private async rootKeys(): Promise<Keys> {
@@ -260,7 +283,7 @@ export class Prover {
 			answers: [] }) };
 	}
 
-	// Whether an answer has the RRset asked for, signed by one of a
+	// Whether an answer or a referral has an RRset, signed by one of a
 	// zone's keys, and holding a record that will do.
 	private async check(answer: Received | Error, owner: Name, type: number,
 	    zone: Name, keys: Keys, wanted = (_: Uint8Array) => true):
@@ -271,10 +294,10 @@ export class Prover {
 			throw new NoProof("the record is not there");
 		const message = read(answer);
 		if ((answer as Received).server !== RESOLVER &&
-		    !message.header.aa)
+		    !isReferral(message) && !message.header.aa)
 			throw new NoProof("not an authoritative answer");
 		let verdict: Verdict | null = null;
-		for (const rr of message.answer) {
+		for (const rr of section(message)) {
 			if (rr.type !== RRSIG || rr.wire === undefined ||
 			    !sameName(ownerOf(rr), name))
 				continue;
@@ -375,7 +398,7 @@ function query(name: string, type: number, id: number, rd: boolean):
 }
 
 const TYPES: Record<number, string> = { [A]: "A", [NS]: "NS",
-    [AAAA]: "AAAA", [DS]: "DS", [DNSKEY_TYPE]: "DNSKEY" };
+    [SOA]: "SOA", [AAAA]: "AAAA", [DS]: "DS", [DNSKEY_TYPE]: "DNSKEY" };
 
 function text([name, type]: [string, number]): string {
 	return `${name.replace(/\.?$/, ".")} IN ${TYPES[type]}`;
@@ -391,11 +414,30 @@ function read(answer: Received | Error): Message {
 	}
 }
 
+// A referral, which is what a query for the SOA is sent to get.
+const isReferral = (m: Message): boolean =>
+    m.question[0]?.type === SOA && !m.header.aa && m.answer.length === 0;
+
+// Where a message has the records that it was asked for.
+const section = (m: Message): Message["answer"] =>
+    isReferral(m) ? m.authority : m.answer;
+
+// Whether a server asked for the SOA has the zone, and so does not refer.
+function answersItself(answer: Received | Error): boolean {
+	try {
+		const m = read(answer);
+		return m.question[0]?.type === SOA && m.header.aa &&
+		    m.rcode === 0;
+	} catch {
+		return false;
+	}
+}
+
 function records(answer: Received, type: number): Message["answer"] {
 	const m = read(answer);
 	if (m.rcode !== 0)
 		throw new NoProof(`RCODE ${m.rcode}`);
-	return m.answer.filter((r) => r.type === type && r.class === 1 &&
+	return section(m).filter((r) => r.type === type && r.class === 1 &&
 	    r.malformed === undefined);
 }
 
@@ -427,7 +469,7 @@ function isBelow(name: string, zone: Name): boolean {
 	try {
 		const n = lowerName(parseName(name));
 		return n.length > zone.length &&
-		    sameName(n.slice(-zone.length), zone);
+		    sameName(n.slice(n.length - zone.length), zone);
 	} catch {
 		return false;
 	}

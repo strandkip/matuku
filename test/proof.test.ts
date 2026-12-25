@@ -32,6 +32,7 @@ import { dsFor, genKey, rd, T, world, Zone, type Key, type Server } from
 import { database, MemoryBucket } from "./helpers.ts";
 
 const SERVER = "192.0.2.1";
+const ROOT_SERVER = "192.0.2.53";
 const hex = (b: Uint8Array) => [...b].map((c) =>
     c.toString(16).padStart(2, "0")).join("").toUpperCase();
 
@@ -42,7 +43,8 @@ const ds = (algorithm: number, digestType: number, octet = 0) =>
 
 // The root zone and a TLD, example, that delegates one, two and new.
 async function make(options: { algorithm?: number; wrongKey?: boolean;
-    expired?: boolean; server?: Server } = {}) {
+    expired?: boolean; server?: Server; both?: boolean;
+    root?: boolean } = {}) {
 	const rootKey = await genKey(13);
 	const key = await genKey(options.algorithm ?? 13);
 	const parentHas: Key = options.wrongKey ? await genKey(13) : key;
@@ -50,7 +52,9 @@ async function make(options: { algorithm?: number; wrongKey?: boolean;
 	const ns = (n: string): [string, number, number, Uint8Array] =>
 	    [n, T.NS, 3600, rd.NS("ns.example.")];
 	const root = { apex: ".", keys: [rootKey], records: [
-		[".", T.SOA, 3600, rd.SOA("a.root.", 1)], ns("."), ns("example."),
+		[".", T.SOA, 3600, rd.SOA("a.root.", 1)],
+		options.root ? [".", T.NS, 3600, rd.NS("a.root.")] : ns("."),
+		["a.root.", T.A, 3600, rd.A(ROOT_SERVER)], ns("example."),
 		["example.", T.DS, 3600, await dsFor("example.", parentHas)],
 		["ns.example.", T.A, 3600, rd.A(SERVER)],
 	] as [string, number, number, Uint8Array][] };
@@ -66,14 +70,20 @@ async function make(options: { algorithm?: number; wrongKey?: boolean;
 	    expiration: now - 3600 } : {}) };
 	const zones = [await new Zone(root).sign(root),
 	    await new Zone(tld).sign(tld)];
-	const server = { zones: [zones[1]!], ...options.server };
-	const { t, sent } = world({ [SERVER]: server }, zones);
+	// Whether the TLD's server has the zone of one.example too.
+	const child = new Zone({ apex: "one.example.", records: [
+		["one.example.", T.SOA, 3600, rd.SOA("ns.example.", 1)],
+		ns("one.example.")] });
+	const server = { zones: options.both ? [zones[1]!, child] : [zones[1]!],
+	    ...options.server };
+	const { t, sent } = world({ [SERVER]: server,
+	    [ROOT_SERVER]: { zones: [zones[0]!] } }, zones);
 	t.tcpMany = (address, port, queries, ms) => Promise.all(queries.map(
 	    (q) => t.tcp(address, port, q, ms).catch((e: Error) => e)));
 	const anchor: TrustAnchor = { keyTag: rootKey.tag, algorithm: 13,
 	    digestType: 2, digest: hex((await dsFor(".", rootKey))
 		.slice(4)), validFrom: "2020-01-01T00:00:00+00:00" };
-	return { t, sent, anchors: [anchor],
+	return { t, sent, anchors: [anchor], rootHas: ROOT_SERVER,
 	    prover: new Prover(t, [anchor]) };
 }
 
@@ -92,13 +102,38 @@ test("a pair is proved by the TLD's own server, with its chain",
 	    p.name, p.verdict]), [["example", 8, 2, "one.example", "valid"],
 	    ["example", 18, 2, "two.example", "valid"]]);
 	assert.deepEqual(proofs[1]!.answers.map((a) => [a.question,
-	    a.server]), [["two.example. IN DS", SERVER],
+	    a.server]), [["two.example. IN SOA", SERVER],
 	    ["example. IN DNSKEY", SERVER], ["example. IN DS", RESOLVER],
 	    [". IN DNSKEY", RESOLVER]]);
-	assert.equal(decodeMessage(proofs[1]!.answers[0]!.response).header.aa,
-	    true);
+	// It is a referral.
+	const m = decodeMessage(proofs[1]!.answers[0]!.response);
+	assert.deepEqual([m.header.aa, m.header.rd, m.answer.length], [false,
+	    false, 0]);
 	// One query for each pair, and one for the TLD's keys.
 	assert.equal(sent.filter((s) => s.how === "tcp").length, 3);
+});
+
+test("a server that has the child zone too is asked for the DS", async () => {
+	const { prover, sent } = await make({ both: true });
+	const { proofs } = await prover.prove("example", [want(8, 2,
+	    "one.example"), want(18, 2, "two.example")], NONE);
+	assert.deepEqual(proofs.map((p) => [p.name, p.verdict,
+	    p.answers[0]!.question]), [
+	    ["one.example", "valid", "one.example. IN DS"],
+	    ["two.example", "valid", "two.example. IN SOA"]]);
+	assert.equal(sent.filter((s) => s.how === "tcp").length, 4);
+});
+
+test("the root zone's own delegations are proved, by a root server",
+    async () => {
+	const { prover, rootHas } = await make({ root: true });
+	const { proofs, failed } = await prover.prove(".",
+	    [want(13, 2, "example.", ".")], NONE);
+	assert.deepEqual(failed, []);
+	assert.deepEqual(proofs.map((p) => [p.tld, p.name, p.verdict]),
+	    [[".", "example", "valid"]]);
+	assert.deepEqual(proofs[0]!.answers.map((a) => [a.question, a.server]),
+	    [["example. IN SOA", rootHas], [". IN DNSKEY", RESOLVER]]);
 });
 
 test("a name whose DS has gone is passed over", async () => {
@@ -133,24 +168,27 @@ test("without a server that answers, the resolver is asked", async () => {
 		    [want(8, 2, "one.example")], NONE);
 		assert.equal(proofs[0]!.verdict, "valid");
 		assert.equal(proofs[0]!.answers[0]!.server, RESOLVER);
+		assert.equal(proofs[0]!.answers[0]!.question,
+		    "one.example. IN DS");
 	}
 });
 
 test("what does not validate proves nothing", async () => {
 	const spoil = (r: Uint8Array, _: string, type: number) => {
 		// The last octet of the DS, which the signature covers.
-		const at = r.findIndex((_, i) => type === T.DS &&
+		const at = r.findIndex((_, i) => type === T.SOA &&
 		    r.slice(i, i + 31).every((c) => c === 7));
 		if (at >= 0)
 			r[at] = 8;
 		return r;
 	};
-	const notAA = (r: Uint8Array) => {
-		r[2]! &= ~4;
+	const notAA = (r: Uint8Array, _: string, type: number) => {
+		if (type === T.DS)
+			r[2]! &= ~4;
 		return r;
 	};
 	for (const options of [{ server: { mangle: spoil } },
-	    { server: { mangle: notAA } }, { wrongKey: true },
+	    { both: true, server: { mangle: notAA } }, { wrongKey: true },
 	    { expired: true }, { server: { refuse: true } }]) {
 		const { prover } = await make(options as object);
 		const proved = await prover.prove("example",

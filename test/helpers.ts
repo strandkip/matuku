@@ -29,6 +29,7 @@ import { AUTHENTICATE, LINKS } from "../src/czds.ts";
 import { REGISTRIES, type Which } from "../src/iana.ts";
 import type { Offers } from "../src/offers.ts";
 import type { Report } from "../src/report.ts";
+import type { Transfer } from "../src/transfers.ts";
 import { hour, minute, type State, type World } from "../src/run.ts";
 
 export const TOKEN = "eyJ.made-up_token";
@@ -69,6 +70,8 @@ export class Fake {
 	offered = ["com", "museum", "org"];
 	username: string | undefined = USERNAME;
 	password: string | undefined = PASSWORD;
+	secrets: Record<string, string> = {};
+	transfers: Transfer[] = [];
 	// The status CZDS answers each of its addresses with.
 	status: Record<string, number> = {};
 	state: State | undefined;
@@ -97,6 +100,8 @@ export class Fake {
 		return {
 			username: this.username,
 			password: this.password,
+			secret: (name) => this.secrets[name],
+			transfers: this.transfers,
 			fetch: (url, init) => this.answer(url, init),
 			now: () => this.time,
 			load: async () => this.state,

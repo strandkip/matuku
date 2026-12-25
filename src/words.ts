@@ -25,6 +25,7 @@
  */
 
 import { RESOLVER } from "./proof.ts";
+import { ROOT, TRANSFERS, type Transfer } from "./transfers.ts";
 import type { Data, Pair, Sighting, Tld, Value } from "./data.ts";
 import type { Reason } from "./iana.ts";
 
@@ -37,6 +38,9 @@ export const LICENCE = "https://creativecommons.org/licenses/by/4.0/";
 // The post-quantum algorithms, a term of RFC 9794. IANA's registry does not
 // say which they are.
 export const POST_QUANTUM = new Set([18, 19]);
+// PRIVATEDNS and PRIVATEOID (RFC 4034, appendix A.1.1), which could be of
+// either kind.
+export const PRIVATE_USE = new Set([253, 254]);
 
 const MONTHS = ["January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"];
@@ -72,11 +76,11 @@ export function many(n: number, one: string, more = `${one}s`): string {
 	return `${count(n)} ${n === 1 ? one : more}`;
 }
 
-// A share of the TLDs, as a whole per cent. The rarest pairs matter as much
-// as any, and one never becomes 0%, nor all but one 100%.
+// A share, as a whole per cent. The rarest pairs matter as much as any, and
+// one never becomes 0%, nor all but one 100%.
 export function share(n: number, of: number): string {
 	if (n * 100 < of)
-		return many(n, "TLD");
+		return "<1%";
 	return `${n === of ? 100 : Math.min(99, Math.round(100 * n / of))}%`;
 }
 
@@ -117,11 +121,29 @@ export function zoneState(t: Tld, asked: string | null): string[] {
 		said.push(`Zone last read on ${inWords(t.lastRead)}.`);
 	if (t.lastTried !== null && t.why !== null)
 		said.push(`On ${inWords(t.lastTried)} it could not be read.`);
-	if (asked !== null && t.lastOffered < asked)
+	if (asked !== null && t.source === "czds" && t.lastOffered !== null &&
+	    t.lastOffered < asked)
 		said.push("CZDS has not offered it to us since " +
 		    `${inWords(t.lastOffered)}.`);
 	return said;
 }
+
+// The registry's offer of a zone that we read by transfer, whose licence may
+// want it to be credited.
+export const offerOf = (t: Tld): Transfer | null => t.source !== "axfr" ?
+    null : TRANSFERS.find((x) => x.zone === t.tld) ?? null;
+
+export const offerWords = (x: Transfer): string =>
+    "We read it by a zone transfer, which " + x.by + " offers" +
+    (x.licence === undefined ? "" : `, under ${x.licence}`) + ".";
+
+// What to call a zone, and where its page and its proofs are.
+export const zoneName = (tld: string): string =>
+    tld === ROOT ? "The root zone" : `.${tld}`;
+export const zonePath = (tld: string): string =>
+    tld === ROOT ? "/ds/root" : `/ds/tld/${tld}`;
+export const proofPath = (tld: string, pair: string): string =>
+    tld === ROOT ? `/ds/root/proof/${pair}` : `/ds/proof/${tld}/${pair}`;
 
 // Whether a pair was in the zone when it was last read.
 export const isCurrent = (s: Sighting, t: Tld): boolean =>
@@ -169,6 +191,11 @@ export function seenIn(sightings: Sighting[], v: Value): [string, string][] {
 export const readTlds = (data: Data): number =>
     data.tlds.filter((t) => t.lastRead !== null).length;
 
+// How many TLDs there are, which is how many delegations the root zone had when
+// we last read it. Null if we never have.
+export const allTlds = (data: Data): number | null =>
+    data.root?.zone.delegations ?? null;
+
 // Where an answer came from.
 export const fromWhom = (server: string): string => server === RESOLVER ?
     `The public resolver ${server}` : `The TLD's own server at ${server}`;
@@ -179,39 +206,47 @@ export const SEEN: Passage = ["What \u201cseen\u201d means",
     "A delegation in the TLD\u2019s zone had a DS record with that " +
     "algorithm and digest type, on at least one day that we read it. That " +
     "shows that the registry publishes it, not that it would accept a new " +
-    "one today. \u201cNot observed\u201d never means \u201cnot " +
+    "one today. \u201cNot observed\u201d does not mean \u201cnot " +
     "supported\u201d."];
 
-export const RULES: Passage = ["What the draft would accept and deny",
-    `By section 5.2 of ${DRAFT_NAME}, a registry should accept an ` +
-    "algorithm if IANA marks it for zone signing and does not say that it " +
-    "MUST NOT be used for validation; and a digest type if IANA gives it a " +
-    "requirement level for both delegation and validation, and neither is " +
-    "MUST NOT. Everything else should be denied. The rules are applied to " +
-    "IANA\u2019s registries as they were when last fetched, once a day, so " +
-    "the tables change when IANA\u2019s do."];
+export const RULES: Passage = ["What the proposed rules would accept and deny",
+    `The proposed rules are those of section 5.2 of ${DRAFT_NAME}. By ` +
+    "them, a registry should accept an algorithm if the IANA registry shows " +
+    "it to be allowed for zone signing and does not say that it MUST NOT be " +
+    "used for validation. A registry should accept a digest type if IANA " +
+    "gives it a requirement level for both delegation and validation, and " +
+    "neither is MUST NOT. Records in the IANA registries are refreshed when " +
+    "zone data is retrieved, so what we show should be current guidance."];
 
 export const SOURCES: Passage = ["Where the data comes from",
     "Once a day we read each zone that ICANN\u2019s Centralized Zone Data " +
-    "Service (CZDS) offers us, keep the totals, and learn where to look. " +
-    "Then we ask the DNS for the proof. TLDs join and leave CZDS, and a " +
-    "TLD whose zone we have never read shows as \u201cno zone data\u201d. " +
-    "Most country-code TLDs are not in CZDS."];
+    "Service (CZDS) offers us, keep the totals, and extract an example " +
+    "domain name for each (algorithm, digest type, TLD) that we " +
+    "subsequently look up in the DNS for the proof. Our access to zone data " +
+    "through CZDS comes and goes over time. A TLD whose zone we have never " +
+    "read shows as \u201cno zone data\u201d. Most country-code TLDs are " +
+    "not in CZDS. Some registries offer their zones by zone transfer, and we " +
+    "read those once a day too: each one\u2019s page says so. The root zone is " +
+    "one of them, but it is not counted as a TLD."];
 
 export const PROOFS: Passage = ["What a proof is",
-    "For each pair seen in a TLD, we ask the TLD\u2019s own servers for the " +
-    "DS records of one domain name that has it, and validate the answer " +
-    "from the root zone\u2019s keys. A Worker at Cloudflare cannot reach " +
-    "some servers, and then we ask a public resolver, and the proof says " +
-    "so. We keep the first proof and the latest, each with every answer " +
-    "needed to validate it again, so nobody has to trust us or CZDS. A " +
-    "pair has no proof if the DS had gone by the time we asked, or if no " +
-    "answer validated. \u201cUnsupported\u201d means that a signature on " +
-    "the way has an algorithm that we cannot check."];
+    "For each (algorithm, digest type) pair seen in a TLD, we ask one of " +
+    "the TLD\u2019s own servers for the SOA record of one domain name that " +
+    "has it, as a resolver might. The server answers with a referral, which " +
+    "has the signed DS records, and we validate those from the root " +
+    "zone\u2019s keys. A server that also has the domain\u2019s own zone " +
+    "gives no referral, so we ask it for the DS records. A Worker at " +
+    "Cloudflare cannot reach some servers, and then we ask a public resolver " +
+    "for the DS records, and the proof says so. We keep the first proof and " +
+    "the latest, each with every answer needed to validate it again, so " +
+    "nobody has to trust us or CZDS. A pair has no proof if the DS had gone " +
+    "by the time we asked, or if no answer validated. " +
+    "\u201cUnsupported\u201d means that a signature on the way has an " +
+    "algorithm that we cannot check."];
 
 export const TERMS: Passage = ["Terms",
     "Visualisations, analysis and totals are under CC BY 4.0: credit " +
     "tldparams.org. The proofs are not, since they name domains: they may " +
-    "not be used for marketing, or to solicit anyone."];
+    "not be used for marketing or solicitation."];
 
 export const METHOD: Passage[] = [SEEN, RULES, SOURCES, PROOFS, TERMS];

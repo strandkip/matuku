@@ -15,17 +15,20 @@ types. Then it asks CZDS, ICANN's Centralized Zone Data Service, for a new
 token and the list of the TLD zones the maintainer's account may download,
 and notes which have arrived and which have gone. Then it reads every one
 of them, and keeps totals: delegations, signed delegations, and how many
-use each pair of algorithm and digest type.
+use each pair of algorithm and digest type. Then it does the same for the
+zones that their registries offer by zone transfer, the root zone among
+them, which [transfers.json](transfers.json) lists.
 
-For each pair found in a TLD, it then asks the TLD's own servers for the
-DS records of one name that has it, and keeps the signed answer, with
-those needed to validate it from the root zone's keys. That is the proof,
-and anyone can check it without trusting this site or CZDS. One name is
+For each pair found in a TLD, it then asks one of the TLD's own servers
+for the SOA of one name that has it, and gets a referral with the signed
+DS records. It keeps that answer, with those needed to validate it from
+the root zone's keys. That is the proof, and anyone can check it without
+trusting this site or CZDS. One name is
 kept for each pair, and changes only when its DS goes.
 
 A Cloudflare Worker keeps the time and holds the CZDS credentials. It
-starts a Container that runs `curl | gzip -dc | awk` on each zone in
-turn. No zone is ever written to disk. For each pair, up to eight names
+starts a Container that runs `curl | gzip -dc | awk`, or `kdig | awk`, on
+each zone in turn. No zone is ever written to disk. For each pair, up to eight names
 pass to the Worker to be looked up, and all but the one that proves the
 pair are forgotten.
 
@@ -85,7 +88,7 @@ reserved; see [LICENCE.artwork](LICENCE.artwork).
 What the site publishes is not covered by it either. Its visualisations,
 analysis and totals are under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its proofs name
-domains, and may not be used for marketing or to solicit anyone.
+domains, and may not be used for marketing or solicitation.
 
 This repository follows the
 [Strandkip conventions](https://github.com/strandkip/conventions),

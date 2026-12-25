@@ -25,13 +25,14 @@ import { test } from "node:test";
 import { parseRegistry, type Entry, type Registry } from "../src/iana.ts";
 import { NO_OFFERS, update } from "../src/offers.ts";
 import { parseResults } from "../src/report.ts";
+import { FIRST_HOUR } from "../src/run.ts";
 import { answer } from "../src/site.ts";
 import { CloudStore } from "../src/store.ts";
 import { rough, share } from "../src/words.ts";
 import { FILE, render } from "../tools/art.ts";
 import { database, iana, MemoryBucket, report } from "./helpers.ts";
 
-// Made-up registries: algorithms 5, 8, 13, 18 and 19 are to be accepted, and
+// Made-up registries: algorithms 5, 8, 13, 18, 19 and 253 are to be accepted, and
 // digest types 2 and 4.
 function registry(accept: Record<number, string>, denied: string): Registry {
 	const entry = (n: number): Entry => ({ from: n, to: n,
@@ -53,9 +54,10 @@ async function make(options: { empty?: boolean; unread?: boolean } = {}) {
 	const bucket = new MemoryBucket();
 	const store = new CloudStore(d1, bucket as unknown as R2Bucket);
 	const site = { DB: d1, BUCKET: bucket as unknown as R2Bucket };
-	const ask = (path: string, method = "GET") => answer(
-	    new Request(`https://tldparams.org${path}`, { method }), site);
-	const get = async (path: string) => (await ask(path)).text();
+	const ask = (path: string, method = "GET", now?: number) => answer(
+	    new Request(`https://tldparams.org${path}`, { method }), site, now);
+	const get = async (path: string, now?: number) =>
+	    (await ask(path, "GET", now)).text();
 	const made = { ask, get, store, bucket, db };
 	if (options.empty)
 		return made;
@@ -64,7 +66,8 @@ async function make(options: { empty?: boolean; unread?: boolean } = {}) {
 	await store.registry("algorithms", xml, parseRegistry("algorithms", xml),
 	    1);
 	await store.registry("algorithms", "new", registry({ 5: "Five",
-	    8: "Eight", 13: "Thirteen", 18: "Eighteen", 19: "Nineteen" },
+	    8: "Eight", 13: "Thirteen", 18: "Eighteen", 19: "Nineteen",
+	    253: "Private" },
 	    "must-not-validate"), 2);
 	await store.registry("digests", "new", registry({ 2: "Two", 4: "Four" },
 	    "must-not-delegate"), 2);
@@ -92,6 +95,12 @@ const RESPONSE = Uint8Array.from([0, 0, 0x84, 0, 0, 1, 0, 1, 0, 0, 0, 0,
     3, 111, 110, 101, 3, 99, 111, 109, 0, 0, 43, 0, 1,
     0xc0, 12, 0, 43, 0, 1, 0, 0, 14, 16, 0, 6, 0, 1, 13, 2, 0xab, 0xcd]);
 
+// The referral for "one.com. IN SOA": a name server, and the same DS.
+const REFERRAL = Uint8Array.from([0, 0, 0x80, 0, 0, 1, 0, 0, 0, 2, 0, 0,
+    3, 111, 110, 101, 3, 99, 111, 109, 0, 0, 6, 0, 1,
+    0xc0, 12, 0, 2, 0, 1, 0, 0, 14, 16, 0, 5, 2, 110, 115, 0xc0, 12,
+    0xc0, 12, 0, 43, 0, 1, 0, 0, 14, 16, 0, 6, 0, 1, 13, 2, 0xab, 0xcd]);
+
 const proof = (at: number, server = "192.0.2.1", verdict = "valid") => ({
 	tld: "com", algorithm: 13, digestType: 2, name: "one.com",
 	verdict: verdict as "valid", answers: [{ question: "one.com. IN DS",
@@ -107,13 +116,14 @@ test("the front page has every value the draft accepts, however rare",
 	const heads = [...page.matchAll(
 	    /class="alg" href="\/ds\/algorithm\/(\d+)"/g)].map((m) => m[1]);
 	// The post-quantum ones first.
-	assert.deepEqual(heads, ["18", "19", "5", "8", "13"]);
-	assert.match(page, /colspan="3">Post-quantum</);
+	assert.deepEqual(heads, ["18", "19", "5", "8", "13", "253"]);
+	assert.match(page, /colspan="3">Post-Quantum Algorithms<[^]*algorithm\/19"[^]*colspan="3">Traditional Algorithms<[^]*algorithm\/13"[^]*colspan="3">Private-Use Algorithms<[^]*algorithm\/253"/);
 	const cells = (n: number) => [...rowOf(page,
 	    `class="alg" href="/ds/algorithm/${n}"`)
-	    .matchAll(/<td>.*?>([^<>]+)<\/(?:a|div)><\/td>/gs)].map((m) => m[1]);
-	assert.deepEqual(cells(13), ["100%", "none"]);
-	assert.deepEqual(cells(18), ["50%", "none"]);
+	    .matchAll(/<td><(?:a|div)[^>]*>(.*?)<\/(?:a|div)><\/td>/gs)]
+	    .map((m) => m[1]);
+	assert.deepEqual(cells(13), ["100%<small>2</small>", "none"]);
+	assert.deepEqual(cells(18), ["50%<small>1</small>", "none"]);
 	assert.deepEqual(cells(19), ["none", "none"]);
 	assert.match(page, /18 Eighteen<\/a>: seen in 1 TLD: <a [^>]*>com<\/a> since 27 December 2026\./);
 	assert.match(page, /19 Nineteen<\/a>: not observed yet\./);
@@ -122,13 +132,11 @@ test("the front page has every value the draft accepts, however rare",
 
 test("what the draft would deny is there, folded, with why", async () => {
 	const { get } = await make();
-	for (const path of ["/", "/ds/tld/com"]) {
-		const page = await get(path);
-		assert.match(page, /<details><summary>Seen, but the draft would deny it: 1 pair</);
-		assert.match(rowOf(page.slice(page.indexOf("would deny it")),
-		    "1 Unassigned with Unassigned"),
-		    /algorithm 1 MUST NOT be used for validation; digest type 1 MUST NOT be used for delegation/);
-	}
+	const page = await get("/");
+	assert.match(page, /<details><summary>Seen, but the proposed rules would deny it: 1 pair</);
+	assert.match(rowOf(page.slice(page.indexOf("would deny it")),
+	    "1 Unassigned with Unassigned"),
+	    /algorithm 1 MUST NOT be used for validation; digest type 1 MUST NOT be used for delegation/);
 	assert.match(await get("/ds/algorithm/1"), /would have registries deny it/);
 });
 
@@ -142,6 +150,11 @@ test("a TLD's page keeps apart seen, seen before and not observed",
 	assert.match(cell(19), /Not observed/);
 	assert.match(com, /4 algorithms and 2 digest types seen\. Zone last read on 27 December 2026\./);
 	assert.doesNotMatch(com, /could not be read|has not offered/);
+	// Nothing is folded away here but the terms, so a pair that the
+	// draft would deny has to be in the evidence.
+	assert.deepEqual([...com.matchAll(/<summary>([^<]*)/g)]
+	    .map((m) => m[1]), ["Terms"]);
+	assert.match(rowOf(com, "1 Unassigned with Unassigned"), /2026/);
 });
 
 test("a TLD not offered, not read and unknown are three things", async () => {
@@ -166,13 +179,13 @@ test("text and JSON say the same", async () => {
 	const front = await get("/ds.txt");
 	assert.match(front, /^13 +N<13> +2 +N<2> +2 +2026-12-26 +accept$/m);
 	assert.match(front, /^1 .* 1 +2026-12-27 +deny: algorithm 1 /m);
-	assert.match(front, /not observed anywhere:\n  algorithm 5 N<5>\n  algorithm 19 N<19>\n  digest type 4/);
+	assert.match(front, /not observed anywhere:\n  algorithm 5 N<5>\n  algorithm 19 N<19>\n  algorithm 253 N<253>\n  digest type 4/);
 	const json = JSON.parse(await get("/ds.json"));
 	assert.equal(json.tldsRead, 2);
 	assert.deepEqual(json.pairs.find((p: any) => p.algorithm === 1),
 	    { algorithm: 1, digestType: 1, tlds: 1, first: DAYS[1],
-	    draft: "deny" });
-	assert.equal(json.algorithms.find((a: any) => a.value === 19).draft,
+	    proposed: "deny" });
+	assert.equal(json.algorithms.find((a: any) => a.value === 19).proposed,
 	    "accept");
 	assert.equal((await ask("/ds.json")).headers
 	    .get("Access-Control-Allow-Origin"), "*");
@@ -220,6 +233,71 @@ test("a proof names its domain, with the notice and no licence", async () => {
 	assert.match(await get("/ds/tld/com"), /href="\/ds\/proof\/com\/13-2"[^>]*>Seen/);
 	for (const path of ["8-2", "13-2.json", "999-2", "013-2", "8-2/first.json"])
 		assert.equal((await ask(`/ds/proof/com/${path}`)).status, 404);
+});
+
+test("a proof from a referral shows the DS, and not the rest", async () => {
+	const { get, store } = await make();
+	const p = proof(Date.parse("2026-12-26T07:44:00Z"));
+	p.answers[0]!.response = REFERRAL;
+	await store.proofs([p]);
+	const page = await get("/ds/proof/com/13-2");
+	assert.match(page, /<pre>one\.com\. 3600 IN DS 1 13 2 ABCD<\/pre>/i);
+});
+
+test("zones we transfer have pages, and the root zone is not a TLD",
+    async () => {
+	const { get, ask, store } = await make();
+	const before = await get("/");
+	const axfr = (zone: string) => report(zone, { kdig: "0",
+	    ...(zone === "." ? { delegations: "1435" } : {}) })
+	    .replace(/(curl|gzip)\t0\n/g, "");
+	await store.readings("2026-12-27", parseResults(axfr(".") +
+	    axfr("se")).reports);
+	const se = await get("/ds/tld/se");
+	assert.match(se, /We read it by a zone transfer, which <a href="https:[^"]+">the Swedish Internet Foundation<\/a> offers, under CC BY 4\.0\./);
+	assert.doesNotMatch(se, /CZDS has not/);
+	assert.match(await get("/ds/tld/se.txt"),
+	    /We read it by a zone transfer[^]*https:/);
+	assert.equal(JSON.parse(await get("/ds/tld/se.json")).source, "axfr");
+	assert.doesNotMatch(await get("/ds/tld/com"), /zone transfer, which/);
+
+	const root = await get("/ds/root");
+	assert.match(root, /<h1>The root zone<\/h1>/);
+	assert.match(root, /which <a [^>]+>ICANN<\/a> offers\./);
+	assert.equal((await ask("/ds/tld/root")).status, 404);
+	// Shares are of the TLDs that the root zone has.
+	assert.match(before, /The share of the 2 TLDs whose\s+zones we have read/);
+	const all = await get("/");
+	assert.match(all, /The share of all 1,435 TLDs in which we have seen[^]*read the zones of 3 of\s+them/);
+	assert.match(rowOf(all, `class="alg" href="/ds/algorithm/13"`),
+	    />&#60;1%<small>3<\/small><\/a>/);
+	assert.match(await get("/ds/algorithm/13"),
+	    /Seen in 3 of the 1,435 TLDs, of which we\s+have read 3\./);
+	assert.match(await get("/ds.txt"), /The 3 TLDs whose zones we have read, of\s1,435,/);
+	// COM, MUSEUM and SE have been read, and the root zone is no TLD.
+	const front = JSON.parse(await get("/ds.json"));
+	assert.equal(front.tldsRead, 3);
+	assert.equal(front.tldsInRootZone, 1435);
+	assert.equal(front.tlds.some((t: any) => t.tld === "."), false);
+	assert.equal(front.pairs.find((p: any) => p.algorithm === 13).tlds, 3);
+	for (const path of ["/", "/ds/tlds"])
+		assert.match(rowOf(await get(path), "Root zone"),
+		    /href="\/ds\/root"[^]*<i>seen<\/i>/);
+	assert.match(await get("/ds/tlds.txt"), /^\. +2026-12-27 /m);
+
+	await store.proofs([{ ...proof(Date.parse("2026-12-27T08:00:00Z")),
+	    tld: "." }]);
+	assert.match(await get("/ds/root"), /href="\/ds\/root\/proof\/13-2"/);
+	assert.match(await get("/ds/root/proof/13-2"),
+	    /href="\/ds\/root\/proof\/13-2\/latest\.json"/);
+	assert.equal(JSON.parse(await get("/ds/root/proof/13-2/latest.json"))
+	    .tld, ".");
+	assert.match(await get("/ds/root/proof/13-2.txt"), /^The root zone: 13/);
+	assert.equal((await ask("/ds/proof/root/13-2")).status, 404);
+
+	// Were CZDS to offer it one day, it would be read from there.
+	await store.readings("2026-12-28", parseResults(report("se")).reports);
+	assert.doesNotMatch(await get("/ds/tld/se"), /zone transfer, which/);
 });
 
 test("looking up what someone typed", async () => {
@@ -285,7 +363,7 @@ test("other methods and addresses", async () => {
 test("shares and short numbers do not round to nothing or to all", () => {
 	assert.deepEqual([share(1, 1035), share(10, 1035), share(11, 1035),
 	    share(1034, 1035), share(1035, 1035)],
-	    ["1 TLD", "10 TLDs", "1%", "99%", "100%"]);
+	    ["<1%", "<1%", "1%", "99%", "100%"]);
 	assert.deepEqual([1, 999, 1000, 9949, 9950, 48_123, 999_499, 999_500,
 	    2_123_456, 170_991_895].map(rough), ["1", "999", "1.0 k", "9.9 k",
 	    "10 k", "48 k", "999 k", "1.0 M", "2.1 M", "171 M"]);
@@ -300,9 +378,69 @@ test("the newest reading of each TLD is kept, and the old ones make it too",
 	const all = () => JSON.stringify(
 	    db.prepare("SELECT * FROM tlds ORDER BY tld").all());
 	const kept = all();
-	assert.match(kept, /"tld":"com","first_read":"2026-12-26","last_read":"2026-12-27","delegations":4,"signed":3,"last_tried":"2026-12-28","why":"[^"]+"}/);
+	assert.match(kept, /"tld":"com","first_read":"2026-12-26","last_read":"2026-12-27","delegations":4,"signed":3,"last_tried":"2026-12-28","why":"[^"]+","source":"czds"}/);
 	assert.match(kept, /"tld":"org","first_read":"2026-12-28","last_read":"2026-12-28","delegations":4,"signed":3,"last_tried":"2026-12-28","why":null/);
 	db.exec("DROP TABLE tlds");
 	db.exec(readFileSync("migrations/0003_tlds.sql", "utf8"));
+	db.exec("ALTER TABLE tlds ADD COLUMN source TEXT DEFAULT 'czds'");
 	assert.equal(all(), kept);
+});
+
+test("a page is loaded again when it should have something new", async () => {
+	const { get, store } = await make({ unread: true });
+	const at = (time: string, day = 27) =>
+	    Date.parse(`2026-12-${day}T${time}Z`);
+	const fresh = async (path: string, time: string, day = 27) => {
+		const m = /<meta http-equiv="refresh" content="(\d+)">/.exec(
+		    await get(path, at(time, day)));
+		return m === null ? null : Number(m[1]);
+	};
+	const read = (zone: string, minutes: number, day: number) =>
+	    store.readings(`2026-12-${day}`, parseResults(report(zone, {
+		started: String(at("07:17:00", day) / 1000 + 60),
+		seconds: String(60 * minutes - 60) })).reports);
+	const soonest = 305;
+	const minutes = (n: number) => 60 * n;
+
+	// com took 26 minutes the first day and 30 the second, and org 40
+	// both times; museum was offered only on the first.
+	let offers = NO_OFFERS;
+	const offer = async (day: number, zones: string[]) => {
+		offers = update(offers, `2026-12-${day}`, zones).offers;
+		await store.offered(`2026-12-${day}`, at("07:17:00", day), offers);
+	};
+	await offer(25, ["com", "museum", "org"]);
+	assert.equal(await fresh("/", "07:18:00", 25), soonest);
+	await read("com", 26, 25);
+	await read("museum", 3, 25);
+	await read("org", 40, 25);
+	await offer(26, ["com", "org"]);
+	await read("com", 30, 26);
+	await read("org", 40, 26);
+
+	// Before the check-in, and after it was due.
+	assert.equal(await fresh("/", "07:07:00"), minutes(10 + 28 + 2));
+	assert.equal(await fresh("/", "07:20:00"), minutes(60));
+
+	await offer(27, ["com", "org"]);
+	assert.equal(await fresh("/", "07:18:00"), minutes(29));
+	assert.equal(await fresh("/ds/tld/org", "07:18:00"), minutes(41));
+	assert.equal(await fresh("/ds/tld/org", "08:18:00"), soonest);
+	await read("com", 28, 27);
+	for (const path of ["/", "/ds/tlds", "/ds/algorithm/13", "/ds/tld/org"])
+		assert.equal(await fresh(path, "07:47:00"), minutes(12), path);
+
+	// Nothing more until the next day.
+	assert.equal(await fresh("/ds/tld/com", "07:47:00"), minutes(24 * 60));
+	// No run is as long as this.
+	assert.equal(await fresh("/", "15:47:00"), minutes(16 * 60));
+	await read("org", 40, 27);
+	assert.equal(await fresh("/", "07:57:00"), minutes(24 * 60 - 10));
+	assert.equal(await fresh("/method", "07:57:00"), null);
+});
+
+test("the first check-in is when the cron says", () => {
+	const m = /"crons": \["(\d+) (\d+)-\d+ \* \* \*"\]/.exec(
+	    readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"))!;
+	assert.equal(FIRST_HOUR, (Number(m[2]) * 60 + Number(m[1])) * 60_000);
 });

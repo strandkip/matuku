@@ -19,16 +19,21 @@
 # distribute it for any purpose without restriction. The disclaimer
 # above applies to it too.
 #
-# collect: read TLD zones from CZDS, one at a time, and write what
-# zone.awk counts in each. A zone is never written to disk, and no name
-# from one is ever printed.
+# collect: read zones from CZDS, and then by zone transfer, one at a time,
+# and write what zone.awk counts in each. A zone is never written to disk,
+# and no name from one is ever printed, but those that zone.awk picks for
+# the Worker to look up.
 #
-# usage: TOKEN=... ZONES_0='com=https://...' collect
+# usage: TOKEN=... ZONES_0='com=https://...' TRANSFERS='se|HOST|' collect
 #
 # TOKEN is CZDS's token, good for 24 hours. ZONES_0, ZONES_1 and so on,
 # up to the first that is not set, are lists of zones, each
 # NAME=URL, separated by white space, read in that order. There are
 # several because Cloudflare limits the length of each.
+# TRANSFERS, which may be missing, is a list of zones to transfer, each
+# ZONE|SERVER,SERVER|ALGORITHM:KEY:SECRET, the last part empty for a zone
+# that needs no key. The servers are tried in order until one gives the
+# whole zone. "." is the root zone.
 # MATUKU_OUT is the directory for the results, by default /var/matuku;
 # MATUKU_IDLE is how many seconds to wait at the end, by default 900, for
 # the Worker to read them and stop the Container.
@@ -50,7 +55,9 @@ agent='matuku/0.1 (+https://github.com/strandkip/matuku)'
 # Kept out of the environment of everything started below.
 token=${TOKEN:?}
 unset TOKEN
-zones=${ZONES_0:?}
+transfers=${TRANSFERS:-}
+unset TRANSFERS
+zones=${ZONES_0:-}
 unset ZONES_0
 i=1
 while eval "[ -n \"\${ZONES_$i:-}\" ]"
@@ -116,7 +123,89 @@ do
   cat "$out/result.new" >>"$out/results"
 done
 
-rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/counts" \
+# transfer ZONE SERVER: the zone on standard output, a record a line. A
+# server that says nothing for a minute is given up. The key goes in a
+# file, so that ps(1) never shows it; kdig checks each message's TSIG.
+transfer()
+{
+  if [ -s "$out/key" ]
+  then
+    set -- "$1" "$2" -k "$out/key"
+  fi
+  server=$2
+  name=$1
+  shift 2
+  kdig "$@" +noall +answer +noidn +retry=0 +timeout=60 \
+      "@$server" "$name" AXFR 2>/dev/null
+}
+
+for item in $transfers
+do
+  # Quoted, since OpenBSD's sh has a meaning of its own for a bare "|" here.
+  zone=${item%%"|"*}
+  rest=${item#*"|"}
+  servers=${rest%%"|"*}
+  key=${rest#*"|"}
+
+  case $zone in
+  .)
+    ;;
+
+  ''|*[!a-z0-9-]*)
+    echo 'collect: a zone name that is not a TLD' >&2
+    continue
+    ;;
+  esac
+
+  case $servers in
+  ''|*[!a-z0-9.:,-]*)
+    echo 'collect: a server that is not a name or an address' >&2
+    continue
+    ;;
+  esac
+
+  rm -f "$out/key"
+  [ -z "$key" ] || printf '%s\n' "$key" >"$out/key"
+
+  while [ -n "$servers" ]
+  do
+    server=${servers%%,*}
+    case $servers in
+    *,*)
+      servers=${servers#*,}
+      ;;
+
+    *)
+      servers=
+      ;;
+    esac
+
+    started=$(date +%s)
+    { transfer "$zone" "$server"; echo "$?" >"$out/kdig"; } |
+        ${AWK:-awk} -v zone="$zone" -f "$here/zone.awk" >"$out/counts"
+    status=$?
+    # Whole, if it succeeded and has the SOA at both ends.
+    if [ "$(cat "$out/kdig")" -eq 0 ] &&
+        [ "$(grep -c '^[a-z]*_soa	1$' "$out/counts")" -eq 2 ]
+    then
+      break
+    fi
+  done
+  rm -f "$out/key"
+
+  {
+    printf 'zone\t%s\n' "$zone"
+    printf 'started\t%s\n' "$started"
+    printf 'kdig\t%s\n' "$(cat "$out/kdig")"
+    printf 'awk\t%s\n' "$status"
+    printf 'seconds\t%s\n' "$(($(date +%s) - started))"
+    cat "$out/counts"
+    printf 'end\t%s\n' "$zone"
+  } >"$out/result.new"
+  cat "$out/result.new" >>"$out/results"
+done
+
+rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/kdig" "$out/counts" \
     "$out/result.new"
 
 # CPU used by everything above, as "user system", for the trial run.

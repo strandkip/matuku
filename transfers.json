@@ -1,0 +1,57 @@
+[
+	{
+		"zone": ".",
+		"servers": ["lax.xfr.dns.icann.org", "iad.xfr.dns.icann.org"],
+		"offered": "https://www.dns.icann.org/services/axfr/",
+		"by": "ICANN"
+	},
+	{
+		"zone": "arpa",
+		"servers": ["lax.xfr.dns.icann.org", "iad.xfr.dns.icann.org"],
+		"offered": "https://www.dns.icann.org/services/axfr/",
+		"by": "ICANN"
+	},
+	{
+		"zone": "ch",
+		"servers": ["zonedata.switch.ch"],
+		"key": {
+			"name": "tsig-zonedata-ch-public-21-01",
+			"algorithm": "hmac-sha512",
+			"secret": "TSIG_CH"
+		},
+		"offered": "https://portal.switch.ch/pub/open-data/",
+		"by": "Switch"
+	},
+	{
+		"zone": "ee",
+		"servers": ["zone.internet.ee"],
+		"offered": "https://www.internet.ee/domains/ee-zone-file",
+		"by": "the Estonian Internet Foundation",
+		"licence": "CC BY 4.0"
+	},
+	{
+		"zone": "li",
+		"servers": ["zonedata.switch.ch"],
+		"key": {
+			"name": "tsig-zonedata-li-public-21-01",
+			"algorithm": "hmac-sha512",
+			"secret": "TSIG_LI"
+		},
+		"offered": "https://portal.switch.ch/pub/open-data/",
+		"by": "Switch"
+	},
+	{
+		"zone": "nu",
+		"servers": ["zonedata.iis.se"],
+		"offered": "https://internetstiftelsen.se/en/zone-data/",
+		"by": "the Swedish Internet Foundation",
+		"licence": "CC BY 4.0"
+	},
+	{
+		"zone": "se",
+		"servers": ["zonedata.iis.se"],
+		"offered": "https://internetstiftelsen.se/en/zone-data/",
+		"by": "the Swedish Internet Foundation",
+		"licence": "CC BY 4.0"
+	}
+]

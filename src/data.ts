@@ -25,6 +25,10 @@
  * and digest type have been seen where.
  */
 
+import { dayOf } from "./offers.ts";
+import { FIRST_HOUR, MAX_RUN } from "./run.ts";
+import { ROOT } from "./transfers.ts";
+import type { Source } from "./report.ts";
 import { lookup, type Reason, type Registry, type Which } from "./iana.ts";
 
 // An algorithm or a digest type, by IANA's registry.
@@ -54,8 +58,11 @@ export interface Sighting extends Pair {
 
 export interface Tld {
 	tld: string;
-	firstOffered: string;
-	lastOffered: string;
+	// By CZDS. Null if it never has been.
+	firstOffered: string | null;
+	lastOffered: string | null;
+	// How it was last read, or tried.
+	source: Source;
 	// Null if it has never been read whole.
 	firstRead: string | null;
 	lastRead: string | null;
@@ -64,6 +71,9 @@ export interface Tld {
 	// The last day on which it was tried and, if that failed, why.
 	lastTried: string | null;
 	why: string | null;
+	// How long after the check-in it has been read, on average over the
+	// last week, in milliseconds. Null if it has not been.
+	after: number | null;
 }
 
 export interface ProofRow extends Pair {
@@ -112,44 +122,104 @@ export interface Data {
 	registries: Registries;
 	// The last day on which CZDS gave us its list.
 	asked: string | null;
+	// In how many seconds a page of this may have something new.
+	fresh: number;
+	// Everything but the root zone, which is not a TLD, and so is counted
+	// with none of them, unless it is the one asked for.
 	tlds: Tld[];
 	sightings: Sighting[];
+	root: { zone: Tld; sightings: Sighting[] } | null;
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+// Browsers may keep a page for five minutes (src/site.ts), so any sooner
+// would show them the same one again.
+const SOONEST = 5 * MINUTE + 5_000;
+// The Worker takes in what has been read once a minute, and then proves it.
+const MARGIN = 2 * MINUTE;
+
+// In how many seconds a page about these zones should be loaded again: when
+// the next of them is likely to have been read, going by how long after the
+// check-in that has been lately. That is today if any is still to be read,
+// and otherwise tomorrow.
+export function freshIn(zones: Tld[], asked: string | null,
+    askedAt: number, now: number): number {
+	const read = zones.filter((t) => t.lastOffered === asked ||
+	    t.source !== "czds");
+	const pending = read.filter((t) => t.lastTried !== asked);
+	const first = (list: Tld[]) => MARGIN +
+	    list.reduce((m, t) => Math.min(m, t.after ?? 0), MAX_RUN);
+	const today = dayOf(now);
+	const due = Date.parse(today) + FIRST_HOUR;
+	let at: number;
+	if (pending.length > 0 && now - askedAt < MAX_RUN)
+		at = askedAt + first(pending);
+	else if (asked !== today && now >= due)
+		// It is late, and is tried again each hour.
+		at = now + HOUR;
+	else
+		at = due + (now < due ? 0 : 24 * HOUR) + first(read);
+	return Math.ceil(Math.max(at - now, SOONEST) / 1000);
 }
 
 // What there is about all the TLDs, or about one. Null if IANA's registries
 // have never been fetched, without which nothing can be said.
-export async function load(db: D1Database, tld?: string):
+export async function load(db: D1Database, now: number, tld?: string):
     Promise<Data | null> {
 	const [only, args] = tld === undefined ? ["", []] :
-	    ["WHERE o.tld = ?", [tld]];
+	    ["WHERE z.tld = ?", [tld]];
 	const [registries, days, tlds, sightings] = await db.batch<any>([
 		// SQLite takes parsed from the row that has the maximum.
 		db.prepare(`SELECT name, parsed, max(last_seen) FROM registries
 		    GROUP BY name`),
-		db.prepare("SELECT max(day) AS asked FROM days"),
+		db.prepare("SELECT max(day) AS asked, " +
+		    "asked_at AS askedAt FROM days"),
 		db.prepare(`
-			SELECT o.tld, min(o.first) AS firstOffered,
+			SELECT z.tld, min(o.first) AS firstOffered,
 			    max(o.last) AS lastOffered,
+			    coalesce(t.source, 'czds') AS source,
 			    t.first_read AS firstRead, t.last_read AS lastRead,
 			    t.delegations, t.signed,
-			    t.last_tried AS lastTried, t.why
-			FROM offers AS o LEFT JOIN tlds AS t ON t.tld = o.tld
-			${only} GROUP BY o.tld ORDER BY o.tld`).bind(...args),
+			    t.last_tried AS lastTried, t.why,
+			    (SELECT avg(max(r.started + 1000 *
+				    coalesce(r.seconds, 0) - d.asked_at, 0))
+				FROM readings AS r JOIN days AS d
+				    ON d.day = r.day
+				WHERE r.tld = z.tld AND r.day > (SELECT
+				    date(max(day), '-7 days') FROM days))
+				AS after
+			FROM (SELECT tld FROM offers UNION SELECT tld FROM tlds)
+			    AS z
+			LEFT JOIN offers AS o ON o.tld = z.tld
+			LEFT JOIN tlds AS t ON t.tld = z.tld
+			${only} GROUP BY z.tld ORDER BY z.tld`).bind(...args),
 		db.prepare(`
 			SELECT tld, algorithm, digest_type AS digestType, first,
 			    last, delegations
-			FROM sightings AS o ${only}
+			FROM sightings AS z ${only}
 			ORDER BY tld, algorithm, digest_type`).bind(...args),
 	]);
 	const parsed = Object.fromEntries(registries!.results.map(
 	    (r) => [r.name, r.parsed]));
 	if (!parsed.algorithms || !parsed.digests)
 		return null;
+	const zones: Tld[] = tlds!.results;
+	const seen: Sighting[] = sightings!.results;
+	const asked: string | null = days!.results[0]?.asked ?? null;
+	const root = tld === undefined ? zones.find((t) => t.tld === ROOT) :
+	    undefined;
+	const counted = <T extends { tld: string }>(list: T[]): T[] =>
+	    root === undefined ? list : list.filter((x) => x.tld !== ROOT);
 	return {
 		registries: new Registries(JSON.parse(parsed.algorithms),
 		    JSON.parse(parsed.digests)),
-		asked: days!.results[0]?.asked ?? null,
-		tlds: tlds!.results, sightings: sightings!.results,
+		asked,
+		fresh: freshIn(zones, asked, days!.results[0]?.askedAt ?? 0,
+		    now),
+		tlds: counted(zones), sightings: counted(seen),
+		root: root === undefined ? null : { zone: root,
+		    sightings: seen.filter((s) => s.tld === ROOT) },
 	};
 }
 

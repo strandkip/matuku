@@ -20,7 +20,7 @@
 # above applies to it too.
 #
 # Tests for the collector, container/collect, results and zone.awk, on
-# made-up zones, with a stand-in for curl. TAP output.
+# made-up zones, with stand-ins for curl and kdig. TAP output.
 #
 # usage: [SH=shell] [AWK=awk] sh tests/run-tests.sh
 
@@ -257,6 +257,50 @@ url = "x' ZONES_0="example=$base/example.zone" \
     $sh container/collect 2>"$tmp/errors"
 is "$? $(cat "$tmp/errors")" '1 collect: the token has characters no token has' \
     'a token that could change what curl does is refused'
+
+# Zone transfers.
+
+{ zone; soa example.; } >"$SERVE/example@192.0.2.2"
+cp "$SERVE/example@192.0.2.2" "$SERVE/broken@192.0.2.1"
+soa short. >"$SERVE/short@192.0.2.1"
+record one.short. ns ns1.example.net. >>"$SERVE/short@192.0.2.1"
+{ cat "$SERVE/short@192.0.2.1"; soa short.; } >"$SERVE/short@192.0.2.2"
+zone >"$SERVE/broken@192.0.2.1"
+echo 1 >"$SERVE/broken@192.0.2.1.exit"
+{
+  soa .
+  record . ns a.root-servers.net.
+  record example. ns ns.example.
+  record example. ds "1 13 2 $digest"
+  soa .
+} >"$SERVE/.@192.0.2.1"
+
+PATH=$top/tests/stubs:$PATH TOKEN=abc ZONES_0="example=$base/example.zone" \
+    TRANSFERS='.|192.0.2.1| example|192.0.2.1,192.0.2.2|hmac-sha512:k:c2VjcmV0
+broken|192.0.2.1| none|192.0.2.1,192.0.2.3| short|192.0.2.1,192.0.2.2| ../x|192.0.2.1| a|-k;x|' \
+    $sh container/collect 2>"$tmp/errors"
+is "$?" 0 'collect with transfers succeeds'
+$sh container/results >"$tmp/results"
+is "$(grep '^end' "$tmp/results" | cut -f 2 | tr '\n' ' ')" \
+    'example . example broken none short ' "transfers come after CZDS's zones"
+is "$(cat "$tmp/errors")" 'collect: a zone name that is not a TLD
+collect: a server that is not a name or an address' \
+    'transfers that make no sense are refused'
+is "$(result . kdig) $(result . delegations) $(result . signed) $(
+    result . first_soa) $(result . last_soa) $(result . curl)" '0 1 1 1 1 ' \
+    'the root zone is read, and is not its own delegation'
+is "$(result example kdig) $(result example delegations | tail -n 1)" '0 4' \
+    'the second server is asked if the first fails'
+is "$(result short kdig) $(result short last_soa)" '0 1' \
+    'the second server is asked if the first stops short without failing'
+is "$(result broken kdig) $(result none kdig)" '1 1' \
+    'a transfer that fails says so'
+is "$(cat "$SERVE/key")" 'hmac-sha512:k:c2VjcmV0' 'the key reaches kdig in a file'
+is "$(grep -c c2VjcmV0 "$SERVE/kdig-args"; grep -c -e '-k' "$SERVE/kdig-args"
+    cat "$SERVE/leaked" 2>/dev/null)" "$(printf '0\n2')" \
+    'the key is not in arguments or the environment, nor used for other zones'
+is "$(ls "$MATUKU_OUT" | tr '\n' ' ')" 'done results ' \
+    'the key is not left behind'
 
 echo "1..$n"
 [ "$failed" -eq 0 ]

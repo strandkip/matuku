@@ -27,10 +27,12 @@
 import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
-import { atTime, count, DRAFT, DRAFT_NAME, fromWhom, inWords, isCurrent,
-    levels, LICENCE, many, METHOD, pairName, POST_QUANTUM, PROOFS, readTlds,
-    rough, RULES, SEEN, seenIn, share, SOURCE, SOURCES, tally, TERMS, why,
-    zoneState, type Passage } from "./words.ts";
+import { ROOT } from "./transfers.ts";
+import { allTlds, atTime, count, DRAFT, DRAFT_NAME, fromWhom, inWords, isCurrent,
+    levels, LICENCE, many, METHOD, offerOf, offerWords, pairName, POST_QUANTUM,
+    PRIVATE_USE, proofPath, PROOFS, readTlds,
+    rough, RULES, SEEN, seenIn, share, SOURCE, SOURCES, tally, TERMS,
+    why, zoneName, zonePath, zoneState, type Passage, type Tally } from "./words.ts";
 
 export function esc(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -59,6 +61,8 @@ interface Page {
 	json?: boolean;
 	// Whether it names a domain, so that CC BY does not cover it.
 	names?: boolean;
+	// In how many seconds the browser is to load it again.
+	fresh?: number;
 }
 
 function page(p: Page): string {
@@ -75,7 +79,9 @@ in which top-level domains?</p></div>` :
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>${esc(p.title)}</title>
+${p.fresh === undefined ? "" : `<meta http-equiv="refresh" content="${
+	    p.fresh}">
+`}<title>${esc(p.title)}</title>
 <link rel="icon" type="image/svg+xml" href="/gull.svg">
 <link rel="stylesheet" href="/style.css">
 <link rel="alternate" type="text/plain" href="${p.path}.txt">
@@ -110,10 +116,13 @@ function fold([title, text]: Passage): string {
 const linked = (text: string): string => esc(text).replace(DRAFT_NAME,
     `<a href="${DRAFT}">${DRAFT_NAME}</a>`);
 
+// What the site calls the draft's rules, linked to it.
+const RULES_LINK = `<a href="${DRAFT}">proposed rules</a>`;
+
 const valuePath = (v: Value): string =>
     `/ds/${v.which === "algorithms" ? "algorithm" : "digest"}/${v.value}`;
 const tldLink = (tld: string): string =>
-    `<a href="/ds/tld/${esc(tld)}">${esc(tld)}</a>`;
+    `<a href="${esc(zonePath(tld))}">${esc(tld === ROOT ? "Root zone" : tld)}</a>`;
 
 // IANA's levels for a value, with a MUST NOT made plain.
 const levelWords = (v: Value): string => levels(v).map(([what, level]) =>
@@ -124,8 +133,8 @@ const levelWords = (v: Value): string => levels(v).map(([what, level]) =>
 const breakable = (v: Value): string =>
     esc(v.name).replace(/([a-z]\d+)(SHA\d)/i, "$1<wbr>$2");
 
-// Algorithms down, digest types across: every value that the draft would
-// accept, the post-quantum algorithms first.
+// Algorithms down, digest types across: every value that the proposed
+// rules would accept, the post-quantum algorithms first and the private-use ones last.
 function grid(data: Data, cell: (a: Value, d: Value) => string): string {
 	const digests = data.registries.accepted("digests");
 	const algorithms = data.registries.accepted("algorithms");
@@ -141,8 +150,13 @@ function grid(data: Data, cell: (a: Value, d: Value) => string): string {
 	    name}</th></tr>\n${list.map(row).join("\n")}</tbody>`;
 	return `<table class="grid">
 <thead><tr><th scope="col">Algorithm, by digest type</th>${head}</tr></thead>
-${group("Post-quantum", algorithms.filter((a) => POST_QUANTUM.has(a.value)))}
-${group("Others", algorithms.filter((a) => !POST_QUANTUM.has(a.value)))}
+${group("Post-Quantum Algorithms",
+    algorithms.filter((a) => POST_QUANTUM.has(a.value)))}
+${group("Traditional Algorithms",
+    algorithms.filter((a) => !POST_QUANTUM.has(a.value) &&
+	!PRIVATE_USE.has(a.value)))}
+${group("Private-Use Algorithms",
+    algorithms.filter((a) => PRIVATE_USE.has(a.value)))}
 </table>`;
 }
 
@@ -163,7 +177,7 @@ const NO_DOT = "<b>not observed</b>";
 const DASH = `<span class="dash" role="img" aria-label="not observed"></span>`;
 const GAP = `<span class="gap" role="img" aria-label="no zone data"></span>`;
 
-// A row for each TLD, with a dot for each value seen in it.
+// A row for the root zone, and one for each TLD, with a dot for each value seen in it.
 function dots(data: Data, tlds: Tld[]): string {
 	const algorithms = data.registries.accepted("algorithms");
 	const digests = data.registries.accepted("digests");
@@ -175,7 +189,7 @@ function dots(data: Data, tlds: Tld[]): string {
 	    ...digests.map((v) => [v, "d"] as [Value, string])];
 	const seen = new Map<string, Set<string>>();
 	const denied = new Map<string, number>();
-	for (const s of data.sightings) {
+	for (const s of [...data.root?.sightings ?? [], ...data.sightings]) {
 		let set = seen.get(s.tld);
 		if (set === undefined)
 			seen.set(s.tld, set = new Set());
@@ -186,7 +200,8 @@ function dots(data: Data, tlds: Tld[]): string {
 	}
 	const head = columns.map(([v]) => `<th scope="col" title="${esc(v.name)}">${
 	    v.which === "digests" ? esc(short(v)) : v.value}</th>`).join("");
-	const rows = tlds.map((t) => {
+	const root = data.root === null ? [] : [data.root.zone];
+	const rows = [...root, ...tlds].map((t) => {
 		const set = seen.get(t.tld);
 		const empty = t.lastRead === null && set === undefined;
 		return `<tr><th scope="row">${tldLink(t.tld)}</th>${columns.map(
@@ -197,38 +212,36 @@ function dots(data: Data, tlds: Tld[]): string {
 	return `<div class="wide"><table class="lines dots">
 <colgroup><col>${columns.map(([, c]) => c === "" ? "<col>" :
 	    `<col class="${c}">`).join("")}<col></colgroup>
-<thead><tr><th scope="col">TLD</th>${head}<th scope="col">Denied</th></tr></thead>
+<thead><tr><th scope="col">TLD</th>${head}<th scope="col">Would be denied</th></tr></thead>
 <tbody>
 ${rows}
 </tbody></table></div>
 <p class="key" aria-hidden="true"><span><i></i>Seen</span>
 <span><b></b>Not observed</span>
-<span><span class="gap"></span>No zone data</span>
-<span>Denied: how many pairs seen are ones that the draft would deny</span></p>`;
+<span><span class="gap"></span>No zone data</span></p>
+<p class="sub">Would be denied: how many of the pairs seen in the TLD the ${
+	    RULES_LINK} would have its registry deny.</p>`;
 }
 
 // A digest type's name, short enough for a narrow column.
 const short = (v: Value): string => v.name.replace(/^GOST R /, "GOST ");
 
-// The pairs seen that the draft would deny, and why.
-function denied(data: Data, pairs: Pair[], columns: string[],
-    cells: (p: Pair) => string[]): string {
+// The pairs seen that the proposed rules would deny, and why.
+function denied(data: Data, pairs: Tally[]): string {
 	const list = pairs.filter((p) => data.registries.denies(p).length > 0);
 	const { registries } = data;
 	const body = list.length === 0 ? "<p>None.</p>" :
-	    `<p>As section 5.3 of the draft says, DS data that were accepted in
+	    `<p>As the ${RULES_LINK} say in section 5.3, DS data that were accepted in
 the past may have values that a registry should now deny. These may be such.</p>
 <div class="wide"><table class="lines"><thead><tr><th scope="col">Algorithm and
-digest type</th>${columns.map((c) => `<th scope="col" class="num">${c}</th>`)
-	    .join("")}<th scope="col">Denied because, in IANA&#8217;s
+digest type</th><th scope="col" class="num">TLDs</th><th scope="col">Denied because, in IANA&#8217;s
 registries</th></tr></thead><tbody>
 ${list.map((p) => `<tr><th scope="row">${esc(pairName(
 	    registries.value("algorithms", p.algorithm),
-	    registries.value("digests", p.digestType)))}</th>${cells(p).map(
-	    (c) => `<td class="num">${c}</td>`).join("")}<td>${
+	    registries.value("digests", p.digestType)))}</th><td class="num">${count(p.tlds)}</td><td>${
 	    esc(why(registries.denies(p)))}</td></tr>`).join("\n")}
 </tbody></table></div>`;
-	return `<details><summary>Seen, but the draft would deny ${
+	return `<details><summary>Seen, but the proposed rules would deny ${
 	    list.length === 1 ? "it" : "them"}: ${many(list.length, "pair")
 	    }</summary>${body}</details>`;
 }
@@ -236,14 +249,16 @@ ${list.map((p) => `<tr><th scope="row">${esc(pairName(
 const MOST_NAMED = 8;
 
 export function front(data: Data): string {
-	const of = readTlds(data);
+	const read = readTlds(data);
+	const there = allTlds(data);
+	const of = there ?? read;
 	const all = tally(data.sightings);
 	const cell = (a: Value, d: Value) => {
 		const t = all.get(`${a.value}-${d.value}`);
 		return t === undefined ? NONE : `<a class="cell ${
 		    shade(t.tlds, of)}" href="${valuePath(a)}" title="${
 		    many(t.tlds, "TLD")}, first seen on ${inWords(t.first)}">${
-		    share(t.tlds, of)}</a>`;
+		    esc(share(t.tlds, of))}<small>${count(t.tlds)}</small></a>`;
 	};
 	const quantum = data.registries.accepted("algorithms")
 	    .filter((a) => POST_QUANTUM.has(a.value)).map((a) => {
@@ -266,13 +281,16 @@ export function front(data: Data): string {
 	    t.lastRead : m, null);
 
 	return page({ title: "tldparams: DS parameters across the TLDs",
-	    path: "/ds", front: true, body: of === 0 ?
+	    path: "/ds", front: true, fresh: data.fresh, body: read === 0 ?
 	    `<section><p>No zone has been read yet. The first are read at about
 07:17 UTC each day.</p></section>` : `<section>
 <h2>Across the TLDs</h2>
-<p class="sub">The share of the ${many(of, "TLD")} whose zones we have read in
-which each algorithm and digest type is seen together. Darker is more. Every
-value that <a href="${DRAFT}">the draft</a> would have registries accept is
+<p class="sub">${there === null ? `The share of the ${many(read, "TLD")} whose
+zones we have read in which each algorithm and digest type is seen together.` :
+	    `The share of all ${many(there, "TLD")} in which we have seen each
+algorithm and digest type together. We have read the zones of ${count(read)} of
+them, so the true share may be higher.`} Darker is more. Every
+value that the ${RULES_LINK} would have registries accept is
 here, however rare. Last read on ${inWords(last!)}.</p>
 ${grid(data, cell)}
 </section>
@@ -289,15 +307,15 @@ ${quantum}
 ${dots(data, largest)}
 </section>
 <section class="folds">
-${denied(data, pairs, ["TLDs"], (p) => [count(all.get(key(p))!.tlds)])}
+${denied(data, pairs)}
 ${[SEEN, RULES, SOURCES, TERMS].map(fold).join("\n")}
 </section>` });
 }
 
 export function everyTld(data: Data): string {
 	return page({ title: "All TLDs on tldparams", path: "/ds/tlds", json: false,
-	    body: `<div class="title"><h1 class="small">All TLDs</h1>
-<p>${many(data.tlds.length, "TLD")} that CZDS has offered us, ${
+	    fresh: data.fresh, body: `<div class="title"><h1 class="small">All TLDs</h1>
+<p>${many(data.tlds.length, "TLD")} whose zones we have been offered, ${
 	    count(readTlds(data))} of them read.</p></div>
 <section>
 ${dots(data, data.tlds)}
@@ -317,10 +335,11 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 		    `Seen<small>${rough(s.delegations)}</small>` :
 		    `Seen<small class="full">until ${inWords(s.last)}</small>`;
 		return `<a class="cell ${isCurrent(s, t) ? "s6" : "old"}" href="${
-		    proved.has(k) ? `/ds/proof/${esc(t.tld)}/${k}` : `#p${k}`
+		    proved.has(k) ? esc(proofPath(t.tld, k)) : `#p${k}`
 		    }" title="${many(s.delegations, "delegation")} on ${
 		    inWords(s.last)}">${inside}</a>`;
 	};
+	const offer = offerOf(t);
 	const distinct = (f: (s: Sighting) => number) =>
 	    new Set(data.sightings.map(f)).size;
 	const evidence = data.sightings.map((s) => {
@@ -331,18 +350,20 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 		    inWords(s.first)}</td><td>${inWords(s.last)
 		    }</td><td class="num">${count(s.delegations)}</td><td>${
 		    p === undefined ? "No proof yet" :
-		    `<a href="/ds/proof/${esc(t.tld)}/${key(s)}">Proof</a> of ${
+		    `<a href="${esc(proofPath(t.tld, key(s)))}">Proof</a> of ${
 			inWords(new Date(p.lastAt).toISOString().slice(0, 10))
 			}${p.lastVerdict === "valid" ? "" : ", unsupported"}`
 		    }</td></tr>`;
 	}).join("\n");
-	return page({ title: `.${t.tld} on tldparams`, path: `/ds/tld/${t.tld}`,
-	    body: `<div class="title"><h1>.${esc(t.tld)}</h1>
+	return page({ title: `${zoneName(t.tld)} on tldparams`, path: zonePath(t.tld),
+	    fresh: data.fresh, body: `<div class="title"><h1>${esc(zoneName(t.tld))}</h1>
 <p>${data.sightings.length === 0 ? "" : `${many(distinct((s) => s.algorithm),
 	    "algorithm")} and ${many(distinct((s) => s.digestType),
 	    "digest type")} seen. `}${zoneState(t, data.asked).join(" ")}${
 	    t.delegations === null ? "" : ` It had ${many(t.delegations,
-	    "delegation")}, ${count(t.signed ?? 0)} of them signed.`}</p></div>
+	    "delegation")}, ${count(t.signed ?? 0)} of them signed.`}</p>${offer === null ? "" : `
+<p>${esc(offerWords(offer)).replace(esc(offer.by),
+	    `<a href="${esc(offer.offered)}">${esc(offer.by)}</a>`)}</p>`}</div>
 <section>
 ${t.lastRead === null ? "" : `<p class="sub">Numbers are delegations with
 each pair when the zone was last read. Follow one to its proof.</p>`}
@@ -357,11 +378,7 @@ the DNS</th></tr></thead><tbody>
 ${evidence}
 </tbody></table></div>
 </section>`}
-<section class="folds">
-${denied(data, data.sightings, ["Delegations"], (p) =>
-	    [count(found.get(key(p))!.delegations)])}
-${[SEEN, RULES, PROOFS, TERMS].map(fold).join("\n")}
-</section>` });
+<section class="folds">${fold(TERMS)}</section>` });
 }
 
 // The TLDs in which one algorithm or one digest type is seen, by the other.
@@ -383,14 +400,17 @@ export function oneValue(data: Data, v: Value): string {
 			rows.set(s.tld, new Map());
 		rows.get(s.tld)!.set(theirs(s), s);
 	}
-	const of = readTlds(data);
+	const read = readTlds(data);
+	const there = allTlds(data);
 	const what = isAlgorithm ? "Algorithm" : "Digest type";
 	return page({ title: `${what} ${v.value}, ${v.name}, on tldparams`,
-	    path: valuePath(v), body: `<div class="title"><h1 class="small">${what
+	    path: valuePath(v), fresh: data.fresh, body: `<div class="title"><h1 class="small">${what
 	    } ${v.value}, ${esc(v.name)}</h1>
-<p>Seen in ${count(rows.size)} of the ${many(of, "TLD")} read. ${
-	    v.deny.length === 0 ? "The draft would have registries accept it." :
-	    `The draft would have registries deny it: ${esc(why([v]))}.`
+<p>Seen in ${count(rows.size)} of ${there === null ?
+	    `the ${many(read, "TLD")} read` : `the ${many(there, "TLD")}, of which we
+have read ${count(read)}`}. ${
+	    v.deny.length === 0 ? `The ${RULES_LINK} would have registries accept it.` :
+	    `The ${RULES_LINK} would have registries deny it: ${esc(why([v]))}.`
 	    }</p></div>
 <section>
 <p class="sub">IANA: ${esc(v.description)}; ${levelWords(v)}.</p>
@@ -413,7 +433,7 @@ export function proof(data: Data, tld: string, p: Pair, first: Stored,
 	const { registries } = data;
 	const name = pairName(registries.value("algorithms", p.algorithm),
 	    registries.value("digests", p.digestType));
-	const path = `/ds/proof/${tld}/${key(p)}`;
+	const path = proofPath(tld, key(p));
 	const shown = (s: Stored, title: string, which: string) => `<section>
 <div class="pair"><h2>${title}: ${atTime(s.at)}</h2><a
   href="${path}/${which}.json">Every answer, as received</a></div>
@@ -424,7 +444,7 @@ check, so we do not know that the answer is valid.`}</p>
 <pre>${esc(s.records.join("\n"))}</pre>
 </section>`;
 	const same = first.at === latest.at;
-	return page({ title: `.${tld}: ${name}, on tldparams`, path, names: true,
+	return page({ title: `${zoneName(tld)}: ${name}, on tldparams`, path, names: true,
 	    json: false, body: `<div class="title"><h1 class="small">${
 	    tldLink(tld)}: ${esc(name)}</h1></div>
 <p class="notice">${esc(latest.notice)}</p>

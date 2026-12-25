@@ -28,7 +28,8 @@
 import type { Registry, Which } from "./iana.ts";
 import type { Offers } from "./offers.ts";
 import type { Proof } from "./proof.ts";
-import { unread, type Report } from "./report.ts";
+import { sourceOf, unread, type Report } from "./report.ts";
+import { ROOT } from "./transfers.ts";
 
 export interface Store {
 	// A check-in got this list of zones.
@@ -46,10 +47,14 @@ export interface Store {
 }
 
 // What every proof carries, since it names a domain (decision 0003).
-export const NOTICE = "This names a domain found with the help of CZDS. " +
+export const NOTICE = "This names a domain found in a zone that we read. " +
     "It is published only as evidence of what a TLD's registry accepts. " +
-    "You may not use it for marketing, or to send mail, make calls or " +
-    "otherwise solicit anyone.";
+    "You may not use it for marketing, to send mail, to make calls or for " +
+    "any other kind of solicitation.";
+
+// Where in R2 the proofs of a pair are. No TLD is called _root.
+export const proofObject = (tld: string, pair: string): string =>
+    `proofs/${tld === ROOT ? "_root" : tld}/${pair}`;
 
 export class CloudStore implements Store {
 	db: D1Database;
@@ -90,6 +95,7 @@ export class CloudStore implements Store {
 			return;
 		const rows = JSON.stringify(reports.map((r) => ({
 			tld: r.zone, why: unread(r), modified: r.modified,
+			source: sourceOf(r),
 			...r.numbers })));
 		const pairs = JSON.stringify(reports
 		    .filter((r) => unread(r) === null)
@@ -99,7 +105,7 @@ export class CloudStore implements Store {
 				INSERT OR REPLACE INTO readings (tld, day,
 				    started, why, serial, modified, fetched,
 				    bytes, lines, seconds, odd_lines, odd_ds,
-				    delegations, signed)
+				    delegations, signed, source)
 				SELECT value ->> 'tld', ?,
 				    (value ->> 'started') * 1000,
 				    value ->> 'why', value ->> 'serial',
@@ -107,11 +113,12 @@ export class CloudStore implements Store {
 				    value ->> 'bytes', value ->> 'lines',
 				    value ->> 'seconds', value ->> 'odd_lines',
 				    value ->> 'odd_ds', value ->> 'delegations',
-				    value ->> 'signed'
+				    value ->> 'signed', value ->> 'source'
 				FROM json_each(?)`).bind(day, rows),
 			this.db.prepare(`
 				INSERT INTO tlds (tld, first_read, last_read,
-				    delegations, signed, last_tried, why)
+				    delegations, signed, last_tried, why,
+				    source)
 				SELECT value ->> 'tld',
 				    iif(value ->> 'why' IS NULL, ?1, NULL),
 				    iif(value ->> 'why' IS NULL, ?1, NULL),
@@ -119,7 +126,7 @@ export class CloudStore implements Store {
 					value ->> 'delegations', NULL),
 				    iif(value ->> 'why' IS NULL,
 					value ->> 'signed', NULL),
-				    ?1, value ->> 'why'
+				    ?1, value ->> 'why', value ->> 'source'
 				FROM json_each(?2) WHERE true
 				ON CONFLICT DO UPDATE SET
 				    first_read = coalesce(first_read,
@@ -130,7 +137,8 @@ export class CloudStore implements Store {
 					delegations),
 				    signed = coalesce(excluded.signed, signed),
 				    last_tried = excluded.last_tried,
-				    why = excluded.why`).bind(day, rows),
+				    why = excluded.why,
+				    source = excluded.source`).bind(day, rows),
 			// So that what is stored is the last report, whole.
 			this.db.prepare(`
 				DELETE FROM totals WHERE day = ? AND tld IN
@@ -225,7 +233,7 @@ export class CloudStore implements Store {
 				question: a.question, server: a.server,
 				at: new Date(a.at).toISOString(),
 				response: base64(a.response) })) });
-			const at = `proofs/${p.tld}/${pair.replace("/", "-")}`;
+			const at = proofObject(p.tld, pair.replace("/", "-"));
 			const type = { httpMetadata:
 			    { contentType: "application/json" } };
 			if (!before?.has(pair))

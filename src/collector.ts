@@ -38,6 +38,7 @@ export interface Env {
 	// Secrets, entered in the dashboard: docs/setup.md.
 	CZDS_USERNAME?: string;
 	CZDS_PASSWORD?: string;
+	// And TSIG_ ones, whose names are in transfers.json.
 }
 
 // The Container stops this long after the last alarm, if alarms stop.
@@ -68,6 +69,13 @@ export class Collector extends DurableObject<Env> {
 		return {
 			username: this.env.CZDS_USERNAME,
 			password: this.env.CZDS_PASSWORD,
+			// Only names that transfers.json may use, and only strings.
+			secret: (name) => {
+				const s = (this.env as unknown as
+				    Record<string, unknown>)[name];
+				return name.startsWith("TSIG_") &&
+				    typeof s === "string" ? s : undefined;
+			},
 			fetch: (url, init) => fetch(url, init),
 			now: () => Date.now(),
 			load: () => storage.get<State>("collection"),

@@ -75,6 +75,31 @@ test("each day every zone offered is read, and stored as it goes",
 	assert.equal(fake.offers.length, 2);
 });
 
+test("zones to transfer are read after CZDS's, if their secrets are there",
+    async () => {
+	const fake = new Fake();
+	const t = { servers: ["192.0.2.1"], offered: "https://example.org/",
+	    by: "Someone" };
+	const key = { name: "k", algorithm: "hmac-sha256" };
+	fake.transfers = [{ ...t, zone: "." }, { ...t, zone: "com" },
+	    { ...t, zone: "ch", key: { ...key, secret: "TSIG_CH" } },
+	    { ...t, zone: "li", key: { ...key, secret: "TSIG_LI" } }];
+	fake.secrets = { TSIG_CH: "c2VjcmV0" };
+	await fake.hour();
+	// CZDS has com, so that is not transferred too.
+	assert.equal(fake.started[0]!.TRANSFERS,
+	    ".|192.0.2.1| ch|192.0.2.1|hmac-sha256:k:c2VjcmV0");
+	assert.deepEqual(fake.said("some transfers wait for their secrets")
+	    .map((l) => l.secrets), [["TSIG_LI"]]);
+	assert.doesNotMatch(JSON.stringify([fake.logs, fake.state]), /c2Vjcm/);
+	assert.deepEqual(Object.keys(fake.offers[0]!.offers.zones),
+	    ["com", "museum", "org"]);
+	fake.results = ALL.replace(DONE, "") + report(".") + report("ch") + DONE;
+	await fake.minute();
+	assert.deepEqual(fake.readings.map((r) => r.report.zone),
+	    ["com", "museum", "org", ".", "ch"]);
+});
+
 test("no variable is too long for Cloudflare", () => {
 	const items = Array.from({ length: 1100 }, (_, i) => {
 		const zone = `xn--${String(i).padStart(20, "a")}`;

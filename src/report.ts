@@ -56,6 +56,7 @@ export interface Results {
 }
 
 const NUMBERS = new Set(["curl", "gzip", "awk", "http", "fetched", "seconds",
+    "kdig",
     "lines", "bytes", "odd_lines", "odd_ds", "descents", "first_soa", "started",
     "last_soa", "serial", "delegations", "signed"]);
 
@@ -103,17 +104,24 @@ export function parseResults(text: string): Results {
 	return results;
 }
 
+export type Source = "czds" | "axfr";
+
+export const sourceOf = (report: Report): Source =>
+    report.numbers.kdig === undefined ? "czds" : "axfr";
+
 /*
  * Why a zone was not read, or null if it was read whole. Only a zone
  * read whole can show that a pair is not in it. The files end with the
- * SOA again, as museum's and com's did in the trial, so one that does not
- * was cut short.
+ * SOA again, as museum's and com's did in the trial, and so does a zone
+ * transfer (RFC 5936), so one that does not was cut short.
  */
 export function unread(report: Report): string | null {
 	const n = report.numbers;
-	if (n.curl !== 0)
+	if (sourceOf(report) === "axfr" && n.kdig !== 0)
+		return `the transfer failed: kdig ${n.kdig}`;
+	if (sourceOf(report) === "czds" && n.curl !== 0)
 		return `the download failed: curl ${n.curl}, HTTP ${n.http}`;
-	if (n.gzip !== 0)
+	if (sourceOf(report) === "czds" && n.gzip !== 0)
 		return `the file did not unpack: gzip ${n.gzip}`;
 	if (n.awk !== 0)
 		return `the file could not be counted: awk ${n.awk}`;
