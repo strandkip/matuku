@@ -28,9 +28,9 @@ import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
 import { ROOT } from "./transfers.ts";
-import { allTlds, atTime, count, DRAFT, DRAFT_NAME, fromWhom, inWords, isCurrent,
-    levels, LICENCE, many, METHOD, offerOf, offerWords, pairName, POST_QUANTUM,
-    PRIVATE_USE, proofPath, PROOFS, readTlds,
+import { atTime, CONTACT, count, DRAFT, DRAFT_NAME, fromWhom, invitation,
+    inWords, isCurrent, levels, LICENCE, many, METHOD, noData, offerOf,
+    offerWords, pairName, POST_QUANTUM, PRIVATE_USE, proofPath, PROOFS, readTlds,
     rough, RULES, SEEN, seenIn, share, SOURCE, SOURCES, tally, TERMS,
     why, zoneName, zonePath, zoneState, type Passage, type Tally } from "./words.ts";
 
@@ -177,8 +177,41 @@ const NO_DOT = "<b>not observed</b>";
 const DASH = `<span class="dash" role="img" aria-label="not observed"></span>`;
 const GAP = `<span class="gap" role="img" aria-label="no zone data"></span>`;
 
-// A row for the root zone, and one for each TLD, with a dot for each value seen in it.
-function dots(data: Data, tlds: Tld[]): string {
+// Which TLDs the front page's table shows: all of them, sorted by a column,
+// a page at a time. There is no JavaScript, so each heading is a link.
+export interface View {
+	// "tld", "domains", "denied", or a value's column: "a13", "d2".
+	sort: string;
+	// Not the way in which the column is sorted first: that is A to Z for
+	// names, and the largest number, or those seen, for the others.
+	other: boolean;
+	page: number;
+}
+
+const PER_PAGE = 25;
+export const FIRST_VIEW: View = { sort: "domains", other: false, page: 1 };
+
+// The view that a query asks for. What makes no sense is left out.
+export function viewOf(query: URLSearchParams): View {
+	const m = /^(-?)(tld|domains|denied|[ad]\d{1,3})$/
+	    .exec(query.get("sort") ?? "");
+	const n = /^[1-9]\d{0,4}$/.exec(query.get("page") ?? "");
+	return { ...(m === null ? FIRST_VIEW : { sort: m[2]!,
+	    other: m[1] !== "" }), page: n === null ? 1 : Number(n[0]) };
+}
+
+// The fragment is the column, so that it is in sight on a narrow screen.
+function viewPath(v: View): string {
+	const query = [
+	    ...(v.sort === FIRST_VIEW.sort && !v.other ? [] :
+		[`sort=${v.other ? "-" : ""}${v.sort}`]),
+	    ...(v.page === 1 ? [] : [`page=${v.page}`])].join("&amp;");
+	return `/${query === "" ? "" : `?${query}`}#by-${v.sort}`;
+}
+
+// A row for the root zone, and one for each TLD on the page, with a dot for
+// each value seen in it.
+function dots(data: Data, asked: View): string {
 	const algorithms = data.registries.accepted("algorithms");
 	const digests = data.registries.accepted("digests");
 	const [pq, others] = [true, false].map((q) => algorithms.filter(
@@ -198,24 +231,67 @@ function dots(data: Data, tlds: Tld[]): string {
 		if (data.registries.denies(s).length > 0)
 			denied.set(s.tld, (denied.get(s.tld) ?? 0) + 1);
 	}
-	const head = columns.map(([v]) => `<th scope="col" title="${esc(v.name)}">${
-	    v.which === "digests" ? esc(short(v)) : v.value}</th>`).join("");
+	const id = (v: Value) => `${v.which[0]}${v.value}`;
+	// A value with no column is nothing to sort by.
+	const view = ["tld", "domains", "denied", ...columns.map(([v]) => id(v))]
+	    .includes(asked.sort) ? asked : FIRST_VIEW;
+	const heading = (sort: string, label: string, title = "") => {
+		const on = view.sort === sort;
+		// Names are sorted upwards first, and everything else downwards.
+		const up = (sort === "tld") !== view.other;
+		return `<th scope="col" id="by-${sort}"${on ? ` aria-sort="${
+		    up ? "ascending" : "descending"}"` : ""}${title === "" ? "" :
+		    ` title="${esc(title)}"`}><a href="${viewPath({ sort,
+		    other: on && !view.other, page: 1 })}">${label}</a></th>`;
+	};
+	const head = heading("tld", "TLD") + heading("domains", "Domains") +
+	    columns.map(([v]) => heading(id(v), v.which === "digests" ?
+		esc(short(v)) : String(v.value), v.name)).join("") +
+	    heading("denied", "Would be denied");
+
+	// What each TLD is sorted by. Equal ones have the largest first.
+	const column = columns.find(([v]) => id(v) === view.sort)?.[0];
+	const size = (t: Tld) => t.delegations ?? 0;
+	const number = (t: Tld): number => view.sort === "domains" ? size(t) :
+	    view.sort === "denied" ? denied.get(t.tld) ?? 0 :
+	    column !== undefined && seen.get(t.tld)?.has(column.which +
+		column.value) ? 1 : 0;
+	const name = (a: Tld, b: Tld) => a.tld < b.tld ? -1 : 1;
+	const way = view.other ? -1 : 1;
+	// Those that we have never read come last, whichever way it is.
+	const sorted = [...data.tlds].sort((a, b) =>
+	    Number(a.lastRead === null) - Number(b.lastRead === null) ||
+	    way * (view.sort === "tld" ? name(a, b) : number(b) - number(a)) ||
+	    size(b) - size(a) || name(a, b));
+	const pages = Math.max(1, Math.ceil(sorted.length / PER_PAGE));
+	const at = Math.min(view.page, pages);
+	const shown = sorted.slice((at - 1) * PER_PAGE, at * PER_PAGE);
+	const turn = (to: number, word: string, rel = "") =>
+	    to < 1 || to > pages || to === at ? `<span>${word}</span>` :
+	    `<a href="${viewPath({ ...view, page: to })}"${rel}>${word}</a>`;
+
 	const root = data.root === null ? [] : [data.root.zone];
-	const rows = [...root, ...tlds].map((t) => {
+	const rows = [...root, ...shown].map((t) => {
 		const set = seen.get(t.tld);
 		const empty = t.lastRead === null && set === undefined;
-		return `<tr><th scope="row">${tldLink(t.tld)}</th>${columns.map(
+		return `<tr><th scope="row">${tldLink(t.tld)}</th><td class="n">${
+		    t.delegations === null ? "" : count(t.delegations)}${columns.map(
 		    ([v]) => `<td>${empty ? GAP :
 			set?.has(v.which + v.value) ? DOT : NO_DOT}`).join("")
 		    }<td>${empty ? "" : denied.get(t.tld) ?? 0}</tr>`;
 	}).join("\n");
 	return `<div class="wide"><table class="lines dots">
-<colgroup><col>${columns.map(([, c]) => c === "" ? "<col>" :
+<colgroup><col><col>${columns.map(([, c]) => c === "" ? "<col>" :
 	    `<col class="${c}">`).join("")}<col></colgroup>
-<thead><tr><th scope="col">TLD</th>${head}<th scope="col">Would be denied</th></tr></thead>
+<thead><tr>${head}</tr></thead>
 <tbody>
 ${rows}
 </tbody></table></div>
+<nav aria-label="Pages of TLDs">${turn(1, "First")}${turn(at - 1, "Previous",
+	    ` rel="prev"`)}<p>${count((at - 1) * PER_PAGE + 1)} to ${
+	    count((at - 1) * PER_PAGE + shown.length)} of ${
+	    count(sorted.length)}</p>${turn(at + 1, "Next", ` rel="next"`)}${
+	    turn(pages, "Last")}</nav>
 <p class="key" aria-hidden="true"><span><i></i>Seen</span>
 <span><b></b>Not observed</span>
 <span><span class="gap"></span>No zone data</span></p>
@@ -248,9 +324,9 @@ ${list.map((p) => `<tr><th scope="row">${esc(pairName(
 
 const MOST_NAMED = 8;
 
-export function front(data: Data): string {
+export function front(data: Data, view = FIRST_VIEW): string {
 	const read = readTlds(data);
-	const there = allTlds(data);
+	const there = data.there;
 	const of = there ?? read;
 	const all = tally(data.sightings);
 	const cell = (a: Value, d: Value) => {
@@ -271,9 +347,6 @@ export function front(data: Data): string {
 		    }: ${names}${where.length > MOST_NAMED ? " and more" : ""
 		    }.`}</li>`;
 	}).join("\n");
-	const largest = [...data.tlds].filter((t) => t.lastRead !== null)
-	    .sort((a, b) => (b.delegations ?? 0) - (a.delegations ?? 0))
-	    .slice(0, 20);
 	const pairs = [...all.values()].sort((a, b) => b.tlds - a.tlds ||
 	    a.algorithm - b.algorithm || a.digestType - b.digestType);
 	const last = data.tlds.reduce<string | null>((m, t) =>
@@ -301,24 +374,15 @@ ${quantum}
 </ul>
 </section>
 <section>
-<div class="pair"><h2>TLD by TLD</h2><a href="/ds/tlds">All ${
-	    count(data.tlds.length)} TLDs, A to Z</a></div>
-<p class="sub">The largest first.</p>
-${dots(data, largest)}
+<h2>TLD by TLD</h2>
+<p class="sub">Every TLD, whether we have its zone or not. Follow a heading
+to sort them all by it, and again to turn them round. The whole list is also <a
+href="/ds/tlds.txt">in one piece, as text</a>.</p>
+${dots(data, view)}
 </section>
 <section class="folds">
 ${denied(data, pairs)}
 ${[SEEN, RULES, SOURCES, TERMS].map(fold).join("\n")}
-</section>` });
-}
-
-export function everyTld(data: Data): string {
-	return page({ title: "All TLDs on tldparams", path: "/ds/tlds", json: false,
-	    fresh: data.fresh, body: `<div class="title"><h1 class="small">All TLDs</h1>
-<p>${many(data.tlds.length, "TLD")} whose zones we have been offered, ${
-	    count(readTlds(data))} of them read.</p></div>
-<section>
-${dots(data, data.tlds)}
 </section>` });
 }
 
@@ -364,7 +428,14 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	    "delegation")}, ${count(t.signed ?? 0)} of them signed.`}</p>${offer === null ? "" : `
 <p>${esc(offerWords(offer)).replace(esc(offer.by),
 	    `<a href="${esc(offer.offered)}">${esc(offer.by)}</a>`)}</p>`}</div>
-<section>
+${noData(t) ? `<section class="invite">
+<h2>Do you run .${esc(t.tld)}?</h2>
+${invitation(t.tld).map((p) => `<p>${esc(p)}</p>`).join("\n")}
+<p><a class="button" href="mailto:${CONTACT}?subject=${
+	    encodeURIComponent(`Zone data for .${t.tld}`)}">Write to Joe</a>
+${CONTACT}</p>
+</section>
+` : ""}<section>
 ${t.lastRead === null ? "" : `<p class="sub">Numbers are delegations with
 each pair when the zone was last read. Follow one to its proof.</p>`}
 ${grid(data, cell)}
@@ -401,7 +472,7 @@ export function oneValue(data: Data, v: Value): string {
 		rows.get(s.tld)!.set(theirs(s), s);
 	}
 	const read = readTlds(data);
-	const there = allTlds(data);
+	const there = data.there;
 	const what = isAlgorithm ? "Algorithm" : "Digest type";
 	return page({ title: `${what} ${v.value}, ${v.name}, on tldparams`,
 	    path: valuePath(v), fresh: data.fresh, body: `<div class="title"><h1 class="small">${what

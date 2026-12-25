@@ -119,6 +119,24 @@ export function parseRegistry(which: Which, xml: string): Registry {
 	return { updated, entries };
 }
 
+// Every TLD in the root zone, as IANA lists them: a comment with the zone's
+// serial, and then a name a line, in capitals.
+export const TLD_LIST = "https://data.iana.org/TLD/tlds-alpha-by-domain.txt";
+// There were 1,435 in December 2026, so a list this short is not whole.
+const FEWEST_TLDS = 1000;
+
+export function parseTlds(list: string): string[] {
+	const [first, ...names] = list.trimEnd().split(/\r?\n/);
+	if (!/^# Version \d{10}, Last Updated /.test(first!))
+		throw new IanaError("TLDs: no version");
+	const tlds = names.map((n) => n.toLowerCase());
+	if (!tlds.every((t) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(t)))
+		throw new IanaError("TLDs: a line that is not a TLD");
+	if (new Set(tlds).size !== tlds.length || tlds.length < FEWEST_TLDS)
+		throw new IanaError(`TLDs: ${tlds.length} is not all of them`);
+	return tlds;
+}
+
 // The entry for a value from 0 to 255.
 export function lookup(registry: Registry, value: number): Entry {
 	const found = registry.entries.find(

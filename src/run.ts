@@ -34,7 +34,8 @@
 
 import { authenticate, CzdsError, offered, USER_AGENT, type Fetch } from
     "./czds.ts";
-import { IanaError, parseRegistry, REGISTRIES, type Which } from "./iana.ts";
+import { IanaError, parseRegistry, parseTlds, REGISTRIES, TLD_LIST,
+    type Which } from "./iana.ts";
 import { dayOf, NO_OFFERS, update, type Offers } from "./offers.ts";
 import { proveAll } from "./proof.ts";
 import { parseResults, unread } from "./report.ts";
@@ -85,6 +86,8 @@ export interface State {
 	run: Run | null;
 	// The last day on which IANA's registries were fetched.
 	registries?: string;
+	// The same for its list of TLDs.
+	tlds?: string;
 	// Days whose files are still to be written.
 	unwritten?: string[];
 }
@@ -155,6 +158,10 @@ export async function hour(world: World): Promise<void> {
 		state.registries = day;
 		await world.save(state);
 	}
+	if (state.tlds !== day && await everyTld(world, day)) {
+		state.tlds = day;
+		await world.save(state);
+	}
 	if (state.day !== day) {
 		state.day = day;
 		state.checkedIn = false;
@@ -201,6 +208,9 @@ export async function hour(world: World): Promise<void> {
 	if (transfers.waiting.length > 0)
 		world.log("some transfers wait for their secrets",
 		    { secrets: transfers.waiting });
+	if (transfers.refused.length > 0)
+		world.log("some transfers are not ones that we can use",
+		    { refused: transfers.refused });
 	const zones = [...links.keys(), ...transfers.zones];
 	if (zones.length > 0)
 		state.run = { day, started: now, zones,
@@ -222,19 +232,8 @@ export async function hour(world: World): Promise<void> {
 async function registries(world: World): Promise<boolean> {
 	try {
 		for (const which of Object.keys(REGISTRIES) as Which[]) {
-			const answer = await world.fetch(REGISTRIES[which].url, {
-				headers: { "User-Agent": USER_AGENT },
-				redirect: "manual",
-				signal: AbortSignal.timeout(60_000),
-			});
-			if (answer.status !== 200) {
-				await answer.body?.cancel();
-				throw new IanaError(
-				    `${which}: HTTP ${answer.status}`);
-			}
-			const xml = await answer.text();
-			if (xml.length > MAX_REGISTRY)
-				throw new IanaError(`${which}: too long`);
+			const xml = await fromIana(world, which,
+			    REGISTRIES[which].url);
 			await world.store.registry(which, xml,
 			    parseRegistry(which, xml), world.now());
 		}
@@ -244,6 +243,36 @@ async function registries(world: World): Promise<boolean> {
 		    { why: String(e) });
 		return false;
 	}
+}
+
+// The same for the list of every TLD.
+async function everyTld(world: World, day: string): Promise<boolean> {
+	try {
+		await world.store.everyTld(day,
+		    parseTlds(await fromIana(world, "TLDs", TLD_LIST)));
+		return true;
+	} catch (e) {
+		world.log("could not get IANA's list of TLDs",
+		    { why: String(e) });
+		return false;
+	}
+}
+
+async function fromIana(world: World, what: string, url: string):
+    Promise<string> {
+	const answer = await world.fetch(url, {
+		headers: { "User-Agent": USER_AGENT },
+		redirect: "manual",
+		signal: AbortSignal.timeout(60_000),
+	});
+	if (answer.status !== 200) {
+		await answer.body?.cancel();
+		throw new IanaError(`${what}: HTTP ${answer.status}`);
+	}
+	const text = await answer.text();
+	if (text.length > MAX_REGISTRY)
+		throw new IanaError(`${what}: too long`);
+	return text;
 }
 
 // Called each minute while there is a run, and once after it.

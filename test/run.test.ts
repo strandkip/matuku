@@ -22,7 +22,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AUTHENTICATE, LINKS } from "../src/czds.ts";
-import { REGISTRIES } from "../src/iana.ts";
+import { REGISTRIES, TLD_LIST } from "../src/iana.ts";
 import { MAX_VARIABLE, variables } from "../src/run.ts";
 import { DONE, Fake, link, PASSWORD, report, TOKEN } from "./helpers.ts";
 
@@ -83,7 +83,8 @@ test("zones to transfer are read after CZDS's, if their secrets are there",
 	const key = { name: "k", algorithm: "hmac-sha256" };
 	fake.transfers = [{ ...t, zone: "." }, { ...t, zone: "com" },
 	    { ...t, zone: "ch", key: { ...key, secret: "TSIG_CH" } },
-	    { ...t, zone: "li", key: { ...key, secret: "TSIG_LI" } }];
+	    { ...t, zone: "li", key: { ...key, secret: "TSIG_LI" } },
+	    { ...t, zone: "co.uk" }];
 	fake.secrets = { TSIG_CH: "c2VjcmV0" };
 	await fake.hour();
 	// CZDS has com, so that is not transferred too.
@@ -91,6 +92,8 @@ test("zones to transfer are read after CZDS's, if their secrets are there",
 	    ".|192.0.2.1| ch|192.0.2.1|hmac-sha256:k:c2VjcmV0");
 	assert.deepEqual(fake.said("some transfers wait for their secrets")
 	    .map((l) => l.secrets), [["TSIG_LI"]]);
+	assert.equal(fake.said("some transfers are not ones that we can use")
+	    .length, 1);
 	assert.doesNotMatch(JSON.stringify([fake.logs, fake.state]), /c2Vjcm/);
 	assert.deepEqual(Object.keys(fake.offers[0]!.offers.zones),
 	    ["com", "museum", "org"]);
@@ -143,6 +146,27 @@ test("zones that come and go are logged, but not the first list",
 	assert.deepEqual(fake.said("checked in")[1], { message: "checked in",
 	    offered: 3, arrived: ["nl"], left: ["org"] });
 	assert.match(fake.started[1]!.ZONES_0!, / nl=/);
+});
+
+test("IANA's list of TLDs is fetched once a day", async () => {
+	const fake = new Fake();
+	fake.status[TLD_LIST] = 503;
+	await fake.hour();
+	assert.equal(fake.said("could not get IANA's list of TLDs").length, 1);
+	// It does not hold up the zones.
+	assert.equal(fake.started.length, 1);
+	fake.status = {};
+	fake.running = false;
+	fake.state!.run = null;
+	for (const hours of [1, 1, 24]) {
+		fake.later(hours);
+		await fake.hour();
+		fake.running = false;
+		fake.state!.run = null;
+	}
+	assert.deepEqual(fake.lists.map((l) => [l.day, l.tlds.length,
+	    l.tlds[1]]), [["2026-12-26", 1002, "nl"], ["2026-12-27", 1002,
+	    "nl"]]);
 });
 
 test("IANA's registries are fetched once a day", async () => {

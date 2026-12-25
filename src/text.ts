@@ -26,8 +26,8 @@
 import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
-import { allTlds, atTime, count, DRAFT, fromWhom, inWords, kindOf, levels, LICENCE,
-    many, METHOD, offerOf, offerWords, pairName, proofPath, readTlds, SITE,
+import { atTime, CONTACT, count, DRAFT, fromWhom, invitation, inWords, kindOf,
+    levels, LICENCE, many, METHOD, noData, offerOf, offerWords, pairName, proofPath, readTlds, SITE,
     tally, why, zoneName, zonePath, zoneState } from "./words.ts";
 
 // Columns lined up, the first to the left and the others too, with no
@@ -64,7 +64,7 @@ const names = (data: Data, p: Pair): string[] => [String(p.algorithm),
 const TERMS_LINE = `CC BY 4.0, ${LICENCE}\n`;
 
 export function front(data: Data): string {
-	const there = allTlds(data);
+	const there = data.there;
 	const pairs = [...tally(data.sightings).values()].sort((a, b) =>
 	    a.algorithm - b.algorithm || a.digestType - b.digestType);
 	return `DS parameters across the TLDs\n${SITE}/\n\n` + wrap(
@@ -92,7 +92,7 @@ export function everyTld(data: Data): string {
 	const seen = new Map<string, Sighting[]>();
 	for (const s of [...data.root?.sightings ?? [], ...data.sightings])
 		seen.set(s.tld, [...seen.get(s.tld) ?? [], s]);
-	return `All TLDs whose zones we have been offered\n\n` + table([["TLD",
+	return `All TLDs, and what we have seen in each\n\n` + table([["TLD",
 	    "LAST READ", "DELEGATIONS", "SIGNED", "ALGORITHMS", "DIGEST TYPES"],
 	    ...[...data.root === null ? [] : [data.root.zone],
 		...data.tlds].map((t) => {
@@ -109,6 +109,8 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	const offer = offerOf(t);
 	return `${zoneName(t.tld)}\n${SITE}${zonePath(t.tld)}\n\n` +
 	    wrap(zoneState(t, data.asked).join(" ")) + "\n" +
+	    (noData(t) ? invitation(t.tld).map((p) => `${wrap(p)}\n`).join("") +
+		`${CONTACT}\n\n` : "") +
 	    (offer === null ? "" : `${wrap(offerWords(offer))}${offer.offered}\n\n`) +
 	    (data.sightings.length === 0 ? "Nothing observed.\n" :
 	    table([["ALG", "NAME", "DIGEST", "NAME", "DELEGATIONS", "FIRST",
@@ -174,7 +176,7 @@ export function frontJson(data: Data): unknown {
 		return [...values].sort((a, b) => a - b)
 		    .map((v) => valueJson(registries.value(which, v)));
 	};
-	return { ...about, asked: data.asked, tldsInRootZone: allTlds(data),
+	return { ...about, asked: data.asked, tldsInRootZone: data.there,
 	    tldsRead: readTlds(data),
 	    iana: { algorithms: registries.algorithms.updated,
 		digestTypes: registries.digests.updated },

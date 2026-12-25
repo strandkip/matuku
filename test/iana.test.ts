@@ -21,7 +21,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { IanaError, lookup, parseRegistry } from "../src/iana.ts";
+import { IanaError, lookup, parseRegistry, parseTlds } from "../src/iana.ts";
+import { manyTlds, tldList } from "./helpers.ts";
 
 // Made-up registries, in the form of IANA's.
 function record(value: string, description: string,
@@ -146,4 +147,13 @@ test("a registry that is not as expected is refused", () => {
 	for (const xml of bad)
 		assert.throws(() => parseRegistry("digests", xml), IanaError,
 		    xml.slice(0, 60));
+});
+
+test("the list of TLDs is read only if it is whole", () => {
+	const some = manyTlds("com", "xn--p1ai");
+	assert.deepEqual(parseTlds(tldList(some)), some);
+	for (const bad of ["", "<html></html>", tldList(["com"]),
+	    tldList(some).slice(1), tldList([...some, "com"]),
+	    tldList([...some, "co.uk"]), tldList([...some, "<b>"])])
+		assert.throws(() => parseTlds(bad), IanaError);
 });

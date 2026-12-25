@@ -144,16 +144,19 @@ async function get(url: URL, site: Site, now: number): Promise<Response> {
 		const data = await load(site.DB, now);
 		if (data === null)
 			return notYet(form);
-		return reply(form === "html" ? html.front(data) :
+		return reply(form === "html" ? html.front(data,
+		    html.viewOf(url.searchParams)) :
 		    form === "txt" ? text.front(data) :
 		    json(text.frontJson(data)), form);
 	}
-	if (path === "/ds/tlds" && form !== "json") {
+	// Its page was once here. The front page's table took its place.
+	if (url.pathname === "/ds/tlds")
+		return go("/?sort=tld#by-tld");
+	if (url.pathname === "/ds/tlds.txt") {
 		const data = await load(site.DB, now);
 		if (data === null)
 			return notYet(form);
-		return reply(form === "html" ? html.everyTld(data) :
-		    text.everyTld(data), form);
+		return reply(text.everyTld(data), form);
 	}
 	if (path === "/ds/root")
 		return oneTld(site, now, ROOT, form);

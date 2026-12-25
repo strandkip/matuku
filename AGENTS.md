@@ -134,13 +134,18 @@ than the evidence shows.
   each TLD, so that a page need not read every day there has been.
 - No JavaScript in any page. Only proofs name a domain: they carry the
   notice against marketing in place of CC BY 4.0, and are not indexed.
-- Shares are of all the TLDs, which is how many delegations the root zone
-  has, and not of those we have read (Joe, 25 December 2026).
+- Shares are of all the TLDs there are, and not of those we have read (Joe,
+  25 December 2026). IANA's daily list of TLDs, in `root_tlds`, says
+  which those are. We take the names from there and not from the root
+  zone, since no name from a zone is kept (decision 0003).
 - Pages load themselves again (a meta refresh; Joe, 25 December 2026) when
   their next zone is likely to have been read, by the last week's
   average for each zone: `freshIn()` in `src/data.ts`.
-- The page of all TLDs has a cell for every value in every TLD, some
-  18,000: keep each one's markup short.
+- The front page's table has every TLD, with zone data or without, sorted
+  by any heading and 25 to a page (Joe, 25 December 2026). The headings
+  are links and the Worker sorts, since there is no JavaScript.
+- A TLD for which we have no zone data invites its registry to send some,
+  by e-mail to Joe (his choice of address, 25 December 2026).
 
 ## Build and test
 

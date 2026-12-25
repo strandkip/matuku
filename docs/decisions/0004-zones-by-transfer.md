@@ -39,7 +39,8 @@ AXFR is the one way that several of them share.
 The secret has to reach the Container, unlike CZDS's password, because
 kdig signs the queries there. It arrives in the environment, which
 `collect` clears before it starts anything else, and passes to kdig in a
-file that only `collect`'s user can read, deleted after each zone.
+file that only `collect`'s user can read, deleted after each zone. If the
+Container is stopped during a transfer, the file goes with its disk.
 
 Transfers wait for a check-in with CZDS, so on a day when CZDS cannot be
 asked at all there are none. It is simpler, and it can change if it
