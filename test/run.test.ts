@@ -23,6 +23,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AUTHENTICATE, LINKS } from "../src/czds.ts";
 import { REGISTRIES } from "../src/iana.ts";
+import { parseResults } from "../src/report.ts";
 import { due, MAX_VARIABLE, NEW_STATE, variables } from "../src/run.ts";
 import { DONE, Fake, link, PASSWORD, report, TOKEN } from "./helpers.ts";
 
@@ -400,7 +401,45 @@ test("the state left by the trial is understood", async () => {
 	} as unknown as typeof fake.state;
 	await fake.hour();
 	assert.match(fake.started[0]!.ZONES_0!, new RegExp(
-	    `com@${(tried + 24 * HOUR) / 1000}=`));
+	    `com@${(tried + 24.25 * HOUR) / 1000}=`));
+});
+
+test("the day of the trial, its results are kept and the rest are read",
+    async () => {
+	const fake = new Fake();
+	const day = "2026-12-26";
+	const tried = fake.time - 2 * HOUR;
+	const { candidates, ...com } = parseResults(report("com")).reports[0]!;
+	delete com.numbers.started;
+	const span = [{ from: day, last: day }];
+	fake.state = { day, checkedIn: true, failures: 0, run: null,
+	    offers: { asked: day, zones: { com: span, museum: span,
+		org: span } },
+	    zones: { com: { tried, tries: 1, read: true, report: com },
+		museum: { tried, tries: 1, read: false, report: com } },
+	} as unknown as typeof fake.state;
+	await fake.hour();
+	assert.deepEqual(fake.readings.map((r) => [r.day, r.report.zone,
+	    r.report.numbers.started, r.report.pairs.length]),
+	    [[day, "com", tried / 1000, 2]]);
+	assert.deepEqual(Object.keys(fake.state!.zones.com!), ["tried"]);
+	// Neither com nor museum may be downloaded again today.
+	assert.deepEqual(fake.started, [{ TOKEN,
+	    ZONES_0: `org@0=${link("org")}` }]);
+
+	// Org is not read, but was tried, so there is no third check-in.
+	fake.results = at(fake, "org", 0, { gzip: "1" }) + DONE;
+	await fake.minute();
+	fake.later(1);
+	await fake.hour();
+	assert.equal(fake.started.length, 1);
+	assert.equal(fake.asked.filter((a) => a.url === LINKS).length, 1);
+	assert.equal(fake.readings.length, 2);
+
+	// The next day begins as usual.
+	fake.time = Date.parse("2026-12-27T07:17:00Z");
+	await fake.hour();
+	assert.match(fake.started[1]!.ZONES_0!, /com@/);
 });
 
 test("the log and the storage never hold a secret", async () => {

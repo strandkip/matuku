@@ -28,15 +28,17 @@
  * Each day begins with IANA's registries, and then a check-in: a new
  * token, and the list of the zones CZDS offers us. Nothing is downloaded
  * without one. Then the Container reads every zone offered, one at a
- * time, and what it counted is stored as it goes.
+ * time, and what it counted is stored as it goes. There is one check-in a
+ * day, unless a zone that was offered has never been downloaded: then there
+ * is another at the next cron, and a run for those that may be read.
  */
 
 import { authenticate, CzdsError, offered, USER_AGENT, type Fetch } from
     "./czds.ts";
 import { IanaError, parseRegistry, REGISTRIES, type Which } from "./iana.ts";
-import { dayOf, NO_OFFERS, update, type Offers } from "./offers.ts";
+import { dayOf, isOffered, NO_OFFERS, update, type Offers } from "./offers.ts";
 import { proveAll } from "./proof.ts";
-import { parseResults, unread } from "./report.ts";
+import { parseResults, unread, type Report } from "./report.ts";
 import type { Transport } from "./dns/query.ts";
 import type { Store } from "./store.ts";
 
@@ -178,7 +180,9 @@ export async function hour(world: World): Promise<void> {
 		state.checkedIn = false;
 		state.failures = 0;
 	}
-	if (state.checkedIn || state.failures >= MAX_FAILURES)
+	await fromTrial(world, state);
+	if ((state.checkedIn && !neverTried(state)) ||
+	    state.failures >= MAX_FAILURES)
 		return;
 	if (!world.username || !world.password) {
 		world.log("waiting for the secrets CZDS_USERNAME and " +
@@ -226,6 +230,33 @@ export async function hour(world: World): Promise<void> {
 	await world.wake(MINUTE);
 	await world.container.start({ TOKEN: token, ...variables(items) });
 	world.log("started the Container", { zones: items.length });
+}
+
+// Whether a zone on CZDS's last list has never been downloaded. After a run
+// there are none, since every zone in it counts as tried, read or not.
+function neverTried(state: State): boolean {
+	return Object.keys(state.offers.zones).some((zone) =>
+	    isOffered(state.offers, zone) && state.zones[zone] === undefined);
+}
+
+// The trial run of 25 December 2026 kept its reports on com and museum in the
+// state, since there was no database yet. Store them, once.
+async function fromTrial(world: World, state: State): Promise<void> {
+	const zones = state.zones as Record<string,
+	    { tried: number; read?: boolean; report?: Report | null }>;
+	for (const [name, { tried, read, report }] of Object.entries(zones)) {
+		if (read === undefined)
+			continue;
+		if (read && report)
+			await world.store.readings(dayOf(tried), [{ ...report,
+			    numbers: { ...report.numbers,
+				started: Math.floor(tried / 1000) },
+			    candidates: [] }]);
+		// The trial noted when it started the Container, which was a
+		// little before the download began.
+		state.zones[name] = { tried: tried + AFTER_STOP };
+		await world.save(state);
+	}
 }
 
 // Fetch IANA's registries. If that fails, the next hour tries again, and

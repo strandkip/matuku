@@ -60,6 +60,9 @@ than the evidence shows.
   before anything is downloaded (Joe, 25 December 2026). A zone that is
   not offered, one that could not be read, and one that was read and
   lacks a pair are three different things: never confuse them.
+- One check-in a day, except that a zone offered and never downloaded gets
+  another at the next cron (Joe, 25 December 2026, so that the first day
+  had data).
 - One download of a zone in 24 hours, failed or not. `src/run.ts` saves
   that it is about to start before it starts, so that a crash cannot
   lead to a second.
