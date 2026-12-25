@@ -392,7 +392,8 @@ function dots(data: Data, asked: View): string {
 	}).join("\n");
 	if (sorted.length + root.length === 0)
 		return `${filter(view)}
-<p>There is no such TLD.${view.name.includes("xn--") ? ` A name in its own
+<p>${view.name === "" ? "No TLD is of the kinds ticked." :
+	    "There is no such TLD."}${view.name.includes("xn--") ? ` A name in its own
 script has to be the whole name.` : ""}</p>`;
 	return `${filter(view)}
 <div class="wide"><table class="lines dots">

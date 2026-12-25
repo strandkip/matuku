@@ -341,6 +341,9 @@ test("the table can be cut down to some of the TLDs", async () => {
 	// Nothing ticked is nothing shown.
 	assert.equal(await show("type="), "");
 	assert.equal(await show("info="), "");
+	for (const none of ["type=", "info=", "type=&info="])
+		assert.match(await get(`/?${none}`),
+		    /<p>No TLD is of the kinds ticked\.<\/p>/);
 	assert.match(await get("/?type=special&info=zone"), /<p>No TLDs<\/p>/);
 	assert.match(await get("/?type=special"), /<p>1 to 1 of 1 TLD<\/p>/);
 
