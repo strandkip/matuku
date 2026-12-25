@@ -21,8 +21,10 @@
 # zone.awk: count a TLD zone's delegations, and those whose DS records
 # use each pair of algorithm and digest type.
 #
-# usage: awk -v zone=com -f zone.awk <com.zone
-# The root zone is zone=.
+# usage: awk -v zone=com [-v below='med.pro org.ee'] -f zone.awk <com.zone
+# The root zone is zone=. The names in below are zones below a TLD in which
+# names are registered. Their own NS and DS records are a registry's doing,
+# and no sign of what it accepts from others, so they are not counted.
 #
 # The input is one record a line with every field present, as in CZDS's
 # files and as kdig prints: owner, TTL, class, type, RDATA. All the records of one
@@ -48,6 +50,12 @@ function isoctet(s)
 
 BEGIN {
 	apex = zone == "." ? "." : zone "."
+	n = split(tolower(below), list, " ")
+	for (i = 1; i <= n; i++)
+		if (substr(list[i], length(list[i]) - length(zone)) == "." zone) {
+			skip[list[i] "."] = 1
+			skipping = 1
+		}
 }
 
 {
@@ -69,6 +77,11 @@ NF < 5 || ($3 != "IN" && $3 != "in") || $2 !~ /^[0-9]+$/ {
 		previous = owner
 	}
 	type = $4
+}
+
+# These go before a DS is looked at: what is not counted is not checked.
+skipping && type ~ /^(NS|ns|DS|ds)$/ && (tolower(owner) in skip) {
+	next
 }
 
 type == "NS" || type == "ns" {

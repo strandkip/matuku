@@ -23,6 +23,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AUTHENTICATE, LINKS } from "../src/czds.ts";
 import { REGISTRIES, TLD_LIST } from "../src/iana.ts";
+import { belowVariable } from "../src/below.ts";
 import { MAX_VARIABLE, variables } from "../src/run.ts";
 import { DONE, Fake, link, PASSWORD, report, TOKEN } from "./helpers.ts";
 
@@ -34,7 +35,7 @@ test("each day every zone offered is read, and stored as it goes",
 	await fake.hour();
 	assert.deepEqual(fake.started, [{ TOKEN, ZONES_0:
 	    ["com", "museum", "org"].map((z) => `${z}=${link(z)}`)
-		.join(" ") }]);
+		.join(" "), BELOW: belowVariable() }]);
 	assert.deepEqual(fake.offers.map((o) => [o.day,
 	    Object.keys(o.offers.zones)]),
 	    [["2026-12-26", ["com", "museum", "org"]]]);
@@ -128,14 +129,16 @@ test("a zone to transfer that is new is read the same day, once",
 	// CZDS offers com, so that is not to be transferred.
 	fake.transfers.push({ ...t, zone: "." }, { ...t, zone: "com" });
 	await hour(report(".") + DONE);
-	assert.deepEqual(fake.started[1], { TRANSFERS: ".|192.0.2.1|" });
+	assert.deepEqual(fake.started[1], { TRANSFERS: ".|192.0.2.1|",
+	    BELOW: belowVariable() });
 	// Each hour says that ch still waits.
 	assert.equal(fake.said("some transfers wait for their secrets").length,
 	    3);
 	fake.secrets = { TSIG_CH: "c2VjcmV0" };
 	await hour(report("ch", { kdig: "1" }) + DONE);
 	assert.deepEqual(fake.started[2],
-	    { TRANSFERS: "ch|192.0.2.1|hmac-sha256:k:c2VjcmV0" });
+	    { TRANSFERS: "ch|192.0.2.1|hmac-sha256:k:c2VjcmV0",
+	    BELOW: belowVariable() });
 	await hour("");
 	assert.equal(fake.started.length, 3);
 	assert.deepEqual(fake.readings.map((r) => [r.day, r.report.zone]),

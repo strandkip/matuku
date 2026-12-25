@@ -35,6 +35,9 @@
 # ZONE|SERVER,SERVER|ALGORITHM:KEY:SECRET, the last part empty for a zone
 # that needs no key. The servers are tried in order until one gives the
 # whole zone. "." is the root zone.
+# BELOW, which may be missing, is a list of zones below a TLD, separated by
+# white space, such as "org.ee edu.ee": their records in the TLD's zone are
+# left out of what is counted.
 # MATUKU_OUT is the directory for the results, by default /var/matuku;
 # MATUKU_IDLE is how many seconds to wait at the end, by default 900, for
 # the Worker to read them and stop the Container.
@@ -58,6 +61,8 @@ token=${TOKEN:-}
 unset TOKEN
 transfers=${TRANSFERS:-}
 unset TRANSFERS
+below=${BELOW:-}
+unset BELOW
 zones=${ZONES_0:-}
 unset ZONES_0
 i=1
@@ -114,7 +119,8 @@ do
   rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/counts"
   { fetch "$url"; echo "$?" >"$out/curl"; } |
       { gzip -dc 2>/dev/null; echo "$?" >"$out/gzip"; } |
-      ${AWK:-awk} -v zone="$zone" -f "$here/zone.awk" >"$out/counts"
+      ${AWK:-awk} -v zone="$zone" -v below="$below" \
+          -f "$here/zone.awk" >"$out/counts"
   status=$?
 
   {
@@ -190,7 +196,8 @@ do
 
     started=$(date +%s)
     { transfer "$zone" "$server"; echo "$?" >"$out/kdig"; } |
-        ${AWK:-awk} -v zone="$zone" -f "$here/zone.awk" >"$out/counts"
+        ${AWK:-awk} -v zone="$zone" -v below="$below" \
+            -f "$here/zone.awk" >"$out/counts"
     status=$?
     # Whole, if it succeeded and has the SOA at both ends.
     if [ "$(cat "$out/kdig")" -eq 0 ] &&

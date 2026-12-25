@@ -1,0 +1,14 @@
+[
+	{
+		"tld": "ee",
+		"zones": ["edu.ee", "lib.ee", "org.ee"],
+		"by": "EENet"
+	},
+	{
+		"tld": "pro",
+		"zones": ["aaa.pro", "aca.pro", "acct.pro", "avocat.pro", "bar.pro",
+			"cpa.pro", "eng.pro", "jur.pro", "law.pro", "med.pro",
+			"recht.pro"],
+		"by": "the registry of .pro"
+	}
+]

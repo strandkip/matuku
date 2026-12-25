@@ -41,6 +41,7 @@ import { proveAll } from "./proof.ts";
 import { parseResults, unread } from "./report.ts";
 import type { Transport } from "./dns/query.ts";
 import type { Store } from "./store.ts";
+import { belowVariable } from "./below.ts";
 import { TRANSFERS, variable, type Transfer } from "./transfers.ts";
 
 const MINUTE = 60_000;
@@ -253,7 +254,7 @@ async function start(world: World, state: State, day: string, zones: string[],
 	if (state.run === null)
 		return;
 	await world.wake(MINUTE);
-	await world.container.start(env);
+	await world.container.start({ ...env, BELOW: belowVariable() });
 	world.log("started the Container", { zones: zones.length });
 }
 

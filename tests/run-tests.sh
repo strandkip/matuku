@@ -120,6 +120,17 @@ tr '[:lower:]' '[:upper:]' <"$tmp/example" | count example >/dev/null
 is "$(value delegations) $(value signed) $(value first_soa)" '4 3 1' \
     'a zone in capitals is counted the same'
 
+# dup.example has both of the pairs with algorithm 8.
+for case in cat 'tr [:lower:] [:upper:]'
+do
+  $case <"$tmp/example" | $AWK -v zone=example \
+      -v below='one.other Dup.Example example one.exampl' -f container/zone.awk \
+      >"$tmp/counted"
+  is "$(value delegations) $(value signed) $(grep -c '^pair.*8	2' "$tmp/counted") $(
+      grep -ci 'dup\.example' "$tmp/counted")" \
+      '3 2 0 0' "a zone below that names are registered in is not counted ($case)"
+done
+
 zone | count example >/dev/null
 is "$(value first_soa) $(value last_soa)" '1 0' \
     'a zone with no SOA at the end says so'
@@ -291,7 +302,7 @@ is "$(result ch kdig) $(result ch delegations)" '0 1' \
     'ch is a zone, not the class CHAOS'
 
 PATH=$top/tests/stubs:$PATH TOKEN=abc ZONES_0="example=$base/example.zone" \
-    TRANSFERS='.|192.0.2.1| example|192.0.2.1,192.0.2.2|hmac-sha512:k:c2VjcmV0
+    BELOW='bare.example two.example' TRANSFERS='.|192.0.2.1| example|192.0.2.1,192.0.2.2|hmac-sha512:k:c2VjcmV0
 broken|192.0.2.1| none|192.0.2.1,192.0.2.3| short|192.0.2.1,192.0.2.2| ../x|192.0.2.1| a|-k;x|' \
     $sh container/collect 2>"$tmp/errors"
 is "$?" 0 'collect with transfers succeeds'
@@ -304,8 +315,10 @@ collect: a server that is not a name or an address' \
 is "$(result . kdig) $(result . delegations) $(result . signed) $(
     result . first_soa) $(result . last_soa) $(result . curl)" '0 1 1 1 1 ' \
     'the root zone is read, and is not its own delegation'
-is "$(result example kdig) $(result example delegations | tail -n 1)" '0 4' \
+is "$(result example kdig) $(result example delegations | tail -n 1)" '0 2' \
     'the second server is asked if the first fails'
+is "$(result example delegations | tr '\n' ' ')" '2 2 ' \
+    'the zones below are left out, however the zone is read'
 is "$(result short kdig) $(result short last_soa)" '0 1' \
     'the second server is asked if the first stops short without failing'
 is "$(result broken kdig) $(result none kdig)" '1 1' \

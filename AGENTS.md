@@ -21,6 +21,8 @@ than the evidence shows.
   which reads it (decision 0004).
 - `statements.json`: what registries say they accept, and
   `src/statements.ts`, which reads and checks it (decision 0005).
+- `zones.json`: zones below a TLD in which names are registered, and
+  `src/below.ts`, which reads it (decision 0006).
 - `src/czds.ts`: CZDS's token and list of zones.
 - `src/offers.ts`: which zones CZDS has offered, and when.
 - `src/report.ts`: reading what `results` prints, and whether a zone was
@@ -116,8 +118,10 @@ than the evidence shows.
   marks algorithms and digest types, never pairs that we work out. Nothing
   from private e-mail goes in without its sender's agreement, nor any
   person's name (Joe, 25 December 2026).
-- Zones below a TLD (Joe, 25 December 2026, not yet designed): com.br, co.uk
-  and net.nz are zones of their own, but co.jp is not: its names are in jp.
+- Zones below a TLD (Joe, 25 December 2026, decision 0006): com.br, co.uk
+  and net.nz are zones of their own, but co.jp is not: its names are in jp,
+  as state.mn.us is in us. So far we only leave the records for such zones
+  out of their TLD's totals; the rest waits for the first one we can read.
 - "Not observed", never "not supported". We look only for signs that a
   pair is accepted.
 - The format of CZDS's files comes from older registry agreements: one
