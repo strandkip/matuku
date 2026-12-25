@@ -112,6 +112,7 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
 .dots thead th { height: auto; padding: 0 2px 8px; font-weight: 600 }
 .dots th:first-child { width: 150px; text-align: left; font-size: 17px;
   overflow-wrap: anywhere }
+.dots th:last-child { width: 64px }
 .dots thead th:first-child { font-size: 14px; font-weight: 400 }
 .dots .d { background: var(--pale) }
 .dots .pq { background: #eff4e8 }
