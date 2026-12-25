@@ -26,7 +26,8 @@
 #
 # usage: TOKEN=... ZONES_0='com=https://...' TRANSFERS='se|HOST|' collect
 #
-# TOKEN is CZDS's token, good for 24 hours. ZONES_0, ZONES_1 and so on,
+# TOKEN is CZDS's token, good for 24 hours, and may be missing if there are
+# only zones to transfer. ZONES_0, ZONES_1 and so on,
 # up to the first that is not set, are lists of zones, each
 # NAME=URL, separated by white space, read in that order. There are
 # several because Cloudflare limits the length of each.
@@ -53,7 +54,7 @@ idle=${MATUKU_IDLE:-900}
 agent='matuku/0.1 (+https://github.com/strandkip/matuku)'
 
 # Kept out of the environment of everything started below.
-token=${TOKEN:?}
+token=${TOKEN:-}
 unset TOKEN
 transfers=${TRANSFERS:-}
 unset TRANSFERS
@@ -65,6 +66,12 @@ do
   eval "zones=\"\$zones \$ZONES_$i\"; unset ZONES_$i"
   i=$((i + 1))
 done
+
+if [ -n "$zones" ] && [ -z "$token" ]
+then
+  echo 'collect: no token for the zones from CZDS' >&2
+  exit 1
+fi
 
 case $token in
 *[!A-Za-z0-9._~+/=-]*)

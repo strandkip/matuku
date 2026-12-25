@@ -85,7 +85,8 @@ than the evidence shows.
   24-hour period" is taken to mean that, with no timing of each zone, until
   we learn otherwise (Joe, 25 December 2026). `src/run.ts` saves
   that it is about to start before it starts, so that a crash cannot
-  lead to a second.
+  lead to a second. A zone new to `transfers.json`, or whose secret has just
+  been entered, is read by the next hour's cron after the day's run.
 - The dashboard exists to show the rules proposed in
   draft-jabley-regext-allowable-dnssec-parameters (Joe, 25 December 2026):
   a value is accepted or denied by its section 5.2 exactly, with no

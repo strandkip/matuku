@@ -103,6 +103,63 @@ test("zones to transfer are read after CZDS's, if their secrets are there",
 	    ["com", "museum", "org", ".", "ch"]);
 });
 
+test("a zone to transfer that is new is read the same day, once",
+    async () => {
+	const fake = new Fake();
+	const t = { servers: ["192.0.2.1"], offered: "https://example.org/",
+	    by: "Someone" };
+	const ch = { ...t, zone: "ch", key: { name: "k",
+	    algorithm: "hmac-sha256", secret: "TSIG_CH" } };
+	fake.transfers = [{ ...t, zone: "se" }, ch];
+	fake.results = ALL.replace(DONE, "") + report("se") + DONE;
+	const hour = async (results: string) => {
+		fake.later(1);
+		await fake.hour();
+		fake.results = results;
+		await fake.minute();
+		await fake.minute(15);
+	};
+	await fake.hour();
+	await fake.minute();
+	await fake.minute(15);
+	await hour("");
+	assert.equal(fake.started.length, 1);
+
+	// CZDS offers com, so that is not to be transferred.
+	fake.transfers.push({ ...t, zone: "." }, { ...t, zone: "com" });
+	await hour(report(".") + DONE);
+	assert.deepEqual(fake.started[1], { TRANSFERS: ".|192.0.2.1|" });
+	// Each hour says that ch still waits.
+	assert.equal(fake.said("some transfers wait for their secrets").length,
+	    3);
+	fake.secrets = { TSIG_CH: "c2VjcmV0" };
+	await hour(report("ch", { kdig: "1" }) + DONE);
+	assert.deepEqual(fake.started[2],
+	    { TRANSFERS: "ch|192.0.2.1|hmac-sha256:k:c2VjcmV0" });
+	await hour("");
+	assert.equal(fake.started.length, 3);
+	assert.deepEqual(fake.readings.map((r) => [r.day, r.report.zone]),
+	    ["com", "museum", "org", "se", ".", "ch"]
+	    .map((z) => ["2026-12-26", z]));
+	assert.equal(fake.finished.length, 3);
+
+	// The next day they are all read in the one run.
+	fake.later(24);
+	await fake.hour();
+	assert.equal(fake.started.length, 4);
+	assert.equal(fake.started[3]!.TRANSFERS!.split(" ").length, 3);
+});
+
+test("nothing is transferred on a day without a check-in", async () => {
+	const fake = new Fake();
+	fake.transfers = [{ zone: "se", servers: ["192.0.2.1"],
+	    offered: "https://example.org/", by: "Someone" }];
+	fake.status = { [AUTHENTICATE]: 500 };
+	for (let i = 0; i < 5; i++, fake.later(1))
+		await fake.hour();
+	assert.equal(fake.started.length, 0);
+});
+
 test("no variable is too long for Cloudflare", () => {
 	const items = Array.from({ length: 1100 }, (_, i) => {
 		const zone = `xn--${String(i).padStart(20, "a")}`;

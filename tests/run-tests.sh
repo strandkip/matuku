@@ -258,6 +258,11 @@ url = "x' ZONES_0="example=$base/example.zone" \
 is "$? $(cat "$tmp/errors")" '1 collect: the token has characters no token has' \
     'a token that could change what curl does is refused'
 
+PATH=$top/tests/stubs:$PATH ZONES_0="example=$base/example.zone" \
+    $sh container/collect 2>"$tmp/errors"
+is "$? $(cat "$tmp/errors")" '1 collect: no token for the zones from CZDS' \
+    'zones from CZDS need a token'
+
 # Zone transfers.
 
 { zone; soa example.; } >"$SERVE/example@192.0.2.2"
@@ -274,6 +279,13 @@ echo 1 >"$SERVE/broken@192.0.2.1.exit"
   record example. ds "1 13 2 $digest"
   soa .
 } >"$SERVE/.@192.0.2.1"
+
+PATH=$top/tests/stubs:$PATH TRANSFERS='.|192.0.2.1|' \
+    $sh container/collect 2>"$tmp/errors"
+is "$? $(cat "$tmp/errors")" '0 ' 'transfers alone need no token'
+$sh container/results >"$tmp/results"
+is "$(grep '^end' "$tmp/results") $(result . kdig) $(tail -n 1 "$tmp/results")" \
+    "$(printf 'end\t. 0 done')" 'transfers alone are read'
 
 PATH=$top/tests/stubs:$PATH TOKEN=abc ZONES_0="example=$base/example.zone" \
     TRANSFERS='.|192.0.2.1| example|192.0.2.1,192.0.2.2|hmac-sha512:k:c2VjcmV0
