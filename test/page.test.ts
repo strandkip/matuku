@@ -20,8 +20,10 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { answer } from "../src/page.ts";
+import { FILE, render } from "../tools/art.ts";
 
 const ask = (path: string, method = "GET") =>
     answer(new Request(`https://tldparams.org${path}`, { method }));
@@ -36,6 +38,21 @@ test("the front page says what is coming, without JavaScript", async () => {
 	assert.match(text, /There is nothing to see yet/);
 	assert.match(text, /github\.com\/strandkip\/matuku/);
 	assert.doesNotMatch(text, /<script/i);
+});
+
+test("the gull is served, and is the one in art/", async () => {
+	const page = ask("/");
+	assert.match(page.headers.get("Content-Security-Policy")!,
+	    /; img-src 'self';/);
+	const text = await page.text();
+	assert.match(text, /<img src="\/gull\.svg"/);
+	assert.match(text, /<link rel="icon" [^>]*href="\/gull\.svg"/);
+	const gull = ask("/gull.svg");
+	assert.equal(gull.status, 200);
+	assert.equal(gull.headers.get("Content-Type"), "image/svg+xml");
+	assert.match(await gull.text(), /^<svg [^]*<\/svg>\n$/);
+	assert.equal(await ask("/gull.svg", "HEAD").text(), "");
+	assert.equal(readFileSync(FILE, "utf8"), render(), "run make art");
 });
 
 test("HEAD has the page's headers and no body", async () => {

@@ -24,19 +24,25 @@
  * and no JavaScript.
  */
 
+import { GULL } from "./art.data.ts";
+
 const PAGE = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>tldparams</title>
+<link rel="icon" type="image/svg+xml" href="/gull.svg">
 <style>
 body { margin: 4rem auto; max-width: 36rem; padding: 0 1.5rem;
   font: 1.125rem/1.5 system-ui, sans-serif; color: #22323f; background: #fff }
 a { color: #1f4866 }
+img { display: block; width: 12rem; height: 12rem; border-bottom: 3px solid #5f7a3d }
 </style>
 </head>
 <body>
+<img src="/gull.svg" width="192" height="192"
+  alt="A gull dressed as a bittern, hiding badly in the reeds">
 <h1>tldparams</h1>
 <p>Which DNSSEC algorithms and digest types can you use in a DS record,
 and in which top-level domains? This site will show the answers, with the
@@ -49,7 +55,7 @@ which is also the place to report problems and make suggestions.</p>
 `;
 
 const HEADERS = {
-	"Content-Security-Policy": "default-src 'none'; " +
+	"Content-Security-Policy": "default-src 'none'; img-src 'self'; " +
 	    "style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; " +
 	    "frame-ancestors 'none'",
 	"Referrer-Policy": "no-referrer",
@@ -65,7 +71,12 @@ export function answer(request: Request): Response {
 		return new Response("Method Not Allowed\n", { status: 405,
 		    headers: { ...HEADERS, "Allow": "GET, HEAD",
 			"Content-Type": "text/plain; charset=utf-8" } });
-	if (new URL(request.url).pathname !== "/")
+	const path = new URL(request.url).pathname;
+	if (path === "/gull.svg")
+		return new Response(head ? null : GULL, { headers: { ...HEADERS,
+		    "Cache-Control": "public, max-age=86400",
+		    "Content-Type": "image/svg+xml" } });
+	if (path !== "/")
 		return new Response(head ? null : "Not Found\n", { status: 404,
 		    headers: { ...HEADERS,
 			"Content-Type": "text/plain; charset=utf-8" } });

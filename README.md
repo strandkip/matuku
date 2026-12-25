@@ -71,6 +71,9 @@ model (Claude, by Anthropic), and it is not settled whether copyright
 applies to such code. Where it does, these are the terms, and where it
 does not, nothing restricts its use: the end of LICENCE says so.
 
+The gull is not covered by it, and all rights in the drawing are
+reserved; see [LICENCE.artwork](LICENCE.artwork).
+
 This repository follows the
 [Strandkip conventions](https://github.com/strandkip/conventions),
 except where [docs/decisions](docs/decisions/) says otherwise.
