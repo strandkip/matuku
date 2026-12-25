@@ -259,8 +259,8 @@ test("what a registry says is shown apart from what is seen", async () => {
 	assert.match(com.a253!, /^<u>the registry says so</);
 	assert.match(com.a18!, /^<i>/);
 	assert.match(com.a5!, /^<s>the registry says no longer</);
-	// Seen is seen, whatever the registry says now.
-	assert.match(com.a8!, /^<i>/);
+	// Seen is seen, but the registry says otherwise now.
+	assert.match(com.a8!, /^<s><i>seen, but the registry says no longer</);
 	assert.match(com.a19!, /^<b>/);
 	const nl = await cells("/?by=a19", "nl");
 	assert.match(nl.a19!, /^<u>the/);

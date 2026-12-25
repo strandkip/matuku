@@ -179,10 +179,11 @@ nav p { padding: 0 8px; font-variant-numeric: tabular-nums }
   border: 2px solid var(--navy); border-radius: 50%; background: #fff;
   overflow: hidden; text-indent: 100vw; white-space: nowrap;
   forced-color-adjust: none }
-.dots u i, .key u i { position: absolute; inset: 3px; width: 10px;
-  height: 10px }
+.dots u i, .key u i, .dots s i, .key s i { position: absolute; inset: 3px;
+  width: 10px; height: 10px }
 .dots s, .key s { border-color: var(--rule);
   background: linear-gradient(135deg, #fff 45%, var(--rule) 45% 55%, #fff 55%) }
+.dots s i, .key s i { inset: 4px; width: 8px; height: 8px }
 .gap { width: 100%; height: 14px; border-radius: 3px;
   background: repeating-linear-gradient(135deg, #c9d3da 0 2px,
     transparent 2px 6px) }

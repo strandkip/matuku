@@ -173,18 +173,20 @@ function shade(n: number, of: number): string {
 }
 
 // The style sheet draws <i> in a table of dots as a dot, <b> as a dash, <u> as
-// a ring, <u><i> as a dot in a ring, and <s> as a ring struck through.
+// a ring, <u><i> as a dot in a ring, <s> as a ring struck through, and <s><i> as
+// that with a dot in it.
 // With some 18 columns and 1,000 TLDs, the markup of each has to be short.
 const DOT = "<i>seen</i>";
 const NO_DOT = "<b>not observed</b>";
 const RING = "<u>the registry says so</u>";
 const BOTH = "<u><i>seen, and the registry says so</i></u>";
 const STRUCK = "<s>the registry says no longer</s>";
+const STILL = "<s><i>seen, but the registry says no longer</i></s>";
 const DASH = `<span class="dash" role="img" aria-label="not observed"></span>`;
 const GAP = `<span class="gap" role="img" aria-label="no information"></span>`;
 
 const mark = (seen: boolean, stand: Stand | undefined, empty: boolean) =>
-    seen ? (stand === "accepts" ? BOTH : DOT) :
+    seen ? (stand === "accepts" ? BOTH : stand === "refuses" ? STILL : DOT) :
     stand === "accepts" ? RING : stand === "refuses" ? STRUCK :
     empty ? GAP : NO_DOT;
 
@@ -392,6 +394,7 @@ ${rows}
 <span><u></u>The registry says so</span>
 <span><u><i></i></u>Both</span>
 <span><s></s>The registry says no longer</span>
+<span><s><i></i></s>Seen, but the registry says no longer</span>
 <span><b></b>Not observed</span>
 <span><span class="gap"></span>No information</span></p>
 <p class="sub">Would be denied: how many of the pairs seen in the TLD the ${
