@@ -22,6 +22,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { answerKept, type Kept } from "../src/cache.ts";
 import { parseRegistry, type Entry, type Registry } from "../src/iana.ts";
 import { NO_OFFERS, update } from "../src/offers.ts";
 import { parseResults } from "../src/report.ts";
@@ -58,7 +59,7 @@ async function make(options: { empty?: boolean; unread?: boolean } = {}) {
 	    new Request(`https://tldparams.org${path}`, { method }), site, now);
 	const get = async (path: string, now?: number) =>
 	    (await ask(path, "GET", now)).text();
-	const made = { ask, get, store, bucket, db };
+	const made = { ask, get, site, store, bucket, db };
 	if (options.empty)
 		return made;
 	const xml = iana("algorithms");
@@ -556,4 +557,58 @@ test("the first check-in is when the cron says", () => {
 	const m = /"crons": \["(\d+) (\d+)-\d+ \* \* \*"\]/.exec(
 	    readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"))!;
 	assert.equal(FIRST_HOUR, (Number(m[2]) * 60 + Number(m[1])) * 60_000);
+});
+
+// Cloudflare's cache, which puts a max-age of its own on what it gives back.
+class MemoryCache implements Kept {
+	readonly kept = new Map<string, Response>();
+	async match(key: string) {
+		const found = this.kept.get(key);
+		if (found === undefined)
+			return undefined;
+		const response = new Response(found.clone().body, found);
+		response.headers.set("Cache-Control", "public, max-age=14400");
+		return response;
+	}
+	async put(key: string, response: Response) {
+		this.kept.set(key, response);
+	}
+}
+
+test("a page kept in the cache is the one asked for", async () => {
+	const { site } = await make();
+	const cache = new MemoryCache();
+	const ask = async (path: string) => {
+		const waiting: Promise<unknown>[] = [];
+		const response = await answerKept(
+		    new Request(`https://tldparams.org${path}`),
+		    site, cache, (p) => waiting.push(p));
+		await Promise.all(waiting);
+		return response;
+	};
+	const paths = ["/", "/?sort=tld", "/?sort=-tld", "/?sort=a8",
+	    "/?sort=-domains", "/?page=2", "/ds/tld/com", "/ds.json"];
+	const first = [];
+	for (const path of paths)
+		first.push(await (await ask(path)).text());
+	assert.equal(new Set(first.slice(0, 5)).size, 5);
+	assert.equal(cache.kept.size, paths.length);
+	// Each comes from the cache now, and is still itself.
+	for (const [i, path] of paths.entries()) {
+		const again = await ask(path);
+		assert.equal(await again.text(), first[i], path);
+		assert.equal(again.headers.get("Cache-Control"),
+		    "public, max-age=300");
+		assert.match(again.headers.get("Content-Type")!, /html|json/);
+	}
+	// Nonsense in the query makes no page of its own.
+	for (const path of ["/?x=1", "/?sort=<b>", "/?page=0&sort=domains",
+	    "/?sort=tld&x=1", "/ds/tld/com?sort=tld"])
+		await ask(path);
+	assert.equal(cache.kept.size, paths.length);
+	// Nor is anything kept that is not a page.
+	for (const path of ["/ds/tld/nl", "/ds/lookup?tld=com", "/gull.svg",
+	    "/style.css"])
+		await ask(path);
+	assert.equal(cache.kept.size, paths.length);
 });

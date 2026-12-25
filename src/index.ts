@@ -24,27 +24,15 @@
  * the site.
  */
 
+import { answerKept } from "./cache.ts";
 import type { Env } from "./collector.ts";
-import { answer } from "./site.ts";
 
 export { Collector } from "./collector.ts";
 
 export default {
-	// Pages are made from the database at most once in five minutes in
-	// each of Cloudflare's data centres, however many people ask.
-	async fetch(request, env, ctx) {
-		const url = new URL(request.url);
-		if (request.method !== "GET" || url.pathname === "/ds/lookup")
-			return answer(request, env);
-		// Nothing after a ? changes a page.
-		const key = new URL(url.pathname, url.origin).href;
-		const kept = await caches.default.match(key);
-		if (kept !== undefined)
-			return kept;
-		const response = await answer(request, env);
-		if (response.status === 200)
-			ctx.waitUntil(caches.default.put(key, response.clone()));
-		return response;
+	fetch(request, env, ctx) {
+		return answerKept(request, env, caches.default,
+		    (p) => ctx.waitUntil(p));
 	},
 	async scheduled(_controller, env) {
 		await env.COLLECTOR.getByName("czds").hour();

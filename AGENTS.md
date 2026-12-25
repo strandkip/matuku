@@ -35,6 +35,9 @@ than the evidence shows.
 - `src/collector.ts`: the Durable Object that gives it the real ones,
   the only file that imports `cloudflare:workers`; the tests do not load
   it. `src/index.ts`: the Worker.
+- `src/cache.ts`: what a page is kept under in Cloudflare's cache. A page that
+  comes to depend on its query has to be added to `keyOf()`: PR 11's sorting
+  passed its tests and did nothing on the live site, for want of that.
 - `src/site.ts`: the site at tldparams.org: what is at each address.
   `src/data.ts` reads what a page needs from D1. `src/html.ts` and
   `src/text.ts` make the pages, and their text and JSON versions, with
