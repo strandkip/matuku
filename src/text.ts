@@ -158,7 +158,8 @@ export function oneValue(data: Data, v: Value): string {
 		return tlds.length === 0 ? "" : "\n" + wrap(
 		    `Registries that say they ${stand === "accepts" ?
 			"accept it" : "no longer accept it for new keys"}: ${
-			tlds.join(", ")}.`);
+			tlds.map((t) => t === "." ? "the root zone" : t)
+			    .join(", ")}.`);
 	    }).join("") + `\n${TERMS_LINE}`;
 }
 

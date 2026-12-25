@@ -1,5 +1,20 @@
 [
 	{
+		"tlds": [".", "arpa", "int"],
+		"by": "IANA",
+		"kind": "documentation",
+		"title": "Technical requirements for authoritative name servers",
+		"section": "“Requirements for Delegation Signer (DS) records”",
+		"url": "https://www.iana.org/help/nameserver-requirements",
+		"dated": "2024-11-14",
+		"checked": "2026-12-25",
+		"accepts": {
+			"algorithms": [3, 5, 6, 7, 8, 10, 12, 13, 14, 15, 16],
+			"digests": [1, 2, 3, 4]
+		},
+		"quotation": "The following signing algorithms are allowed: […] Digest types 1-4 are allowed"
+	},
+	{
 		"tlds": ["be"],
 		"by": "DNS Belgium",
 		"kind": "documentation",

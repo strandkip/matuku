@@ -32,6 +32,7 @@ import type { Which } from "./iana.ts";
 export type Values = Record<Which, number[]>;
 
 export interface Statement {
+	// "." is the root zone.
 	tlds: string[];
 	// The registry. Never a person.
 	by: string;
@@ -67,8 +68,8 @@ const TLD = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 // What is wrong with a statement, or null. The tests hold the list to it.
 export function wrong(s: Statement): string | null {
 	const { accepts, refuses } = s;
-	if (s.tlds.length === 0 || !s.tlds.every((t) => TLD.test(t)))
-		return "it is not about any TLD";
+	if (s.tlds.length === 0 || !s.tlds.every((t) => t === "." || TLD.test(t)))
+		return "it is not about any TLD or the root zone";
 	if (s.kind !== "documentation" && s.kind !== "message")
 		return "it is neither documentation nor a message";
 	if (!s.url.startsWith("https://") || s.by === "" || s.title === "" ||

@@ -76,7 +76,8 @@ than the evidence shows.
   it offers, not servers that merely answer.
 - The root zone is included (Joe, 25 December 2026), as `.`, but it is not
   a TLD: `load()` in `src/data.ts` keeps it apart, so no count of TLDs has
-  it.
+  it. The front page's table sorts it with the rest, and counts "zones" when
+  it is there.
 - In `${x%%"|"*}` the bar has to be quoted: OpenBSD's sh takes a bare one
   as part of the pattern's syntax.
 - kdig's `-k` file is not BIND's format, but `ALGORITHM:NAME:SECRET`. It
