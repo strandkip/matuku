@@ -23,21 +23,19 @@
 # zone.awk counts in each. A zone is never written to disk, and no name
 # from one is ever printed.
 #
-# usage: TOKEN=... ZONES_0='com@0=https://...' collect
+# usage: TOKEN=... ZONES_0='com=https://...' collect
 #
 # TOKEN is CZDS's token, good for 24 hours. ZONES_0, ZONES_1 and so on,
 # up to the first that is not set, are lists of zones, each
-# NAME@WHEN=URL, separated by white space, read in that order, and none
-# before WHEN, in seconds since 1970. There are several because Cloudflare
-# limits the length of each.
+# NAME=URL, separated by white space, read in that order. There are
+# several because Cloudflare limits the length of each.
 # MATUKU_OUT is the directory for the results, by default /var/matuku;
 # MATUKU_IDLE is how many seconds to wait at the end, by default 900, for
 # the Worker to read them and stop the Container.
 #
 # Each zone's result is added to the file "results" there once it is
 # whole, whether the zone was read or not, and "done" appears once every
-# zone has been tried. A zone is tried once: CZDS allows one download of
-# each in 24 hours.
+# zone has been tried. A zone is tried once.
 
 set -u
 umask 077
@@ -89,8 +87,6 @@ for item in $zones
 do
   url=${item#*=}
   zone=${item%%=*}
-  when=${zone#*@}
-  zone=${zone%%@*}
 
   case $zone in
   ''|*[!a-z0-9-]*)
@@ -99,19 +95,7 @@ do
     ;;
   esac
 
-  case $when in
-  ''|*[!0-9]*)
-    echo "collect: no time for $zone" >&2
-    continue
-    ;;
-  esac
-
   started=$(date +%s)
-  if [ "$started" -lt "$when" ]
-  then
-    sleep $((when - started))
-    started=$(date +%s)
-  fi
 
   rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/counts"
   { fetch "$url"; echo "$?" >"$out/curl"; } |

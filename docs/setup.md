@@ -97,4 +97,4 @@ open **Observability** (it may be called **Logs**). In order, expect:
 If it says `check-in failed`, it says why: HTTP 401 means that the
 username or password is wrong. It tries three times a day and then waits
 for the next, so as not to lock the account. A zone that could not be
-read is tried again a day later, and that day is a gap.
+read is tried again the next day, and that day is a gap.

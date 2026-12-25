@@ -12,8 +12,8 @@ or fingerprint of one is kept, logged or published. A few names may pass
 from the Container to the Worker, to be looked up in the DNS, and are
 then forgotten (decision 0002).
 
-Each zone is downloaded at most once in 24 hours. A download that fails
-is not tried again until then, and that day is a gap.
+Each zone is downloaded at most once a day, by UTC. A download that fails
+is not tried again until the next, and that day is a gap.
 
 Once there is a site, its visualisations, analysis and totals will be
 under CC BY 4.0, as on rootchanges. Anything that mentions a specific
@@ -32,6 +32,11 @@ substantial portion of the data cannot be extracted, provided that those
 who receive it are forbidden the uses that we are forbidden. They ask for
 the data to be protected, for no more than one download of a zone in 24
 hours, and that only the account's holder use it.
+
+We take that limit to mean one download each day, and do not time each
+zone from its last one: a run each day, at about the same hour, is what
+it asks for in all but the letter. The maintainer decided so on 25
+December 2026, until we learn otherwise.
 
 CC BY 4.0 allows any use, marketing included. That does no harm to a
 total or a chart, from which no record of a zone can be recovered; a

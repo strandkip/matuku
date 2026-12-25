@@ -195,16 +195,15 @@ echo 18 >"$SERVE/dropped.zone.exit"
 is "$($sh container/results)" '' 'there are no results before the first'
 
 base=https://czds.example/czds/downloads
-soon=$(($(date +%s) + 2))
+before=$(date +%s)
 PATH=$top/tests/stubs:$PATH TOKEN=abc.DEF-123 \
-    ZONES_0="example@0=$base/example.zone missing@0=$base/missing.zone" \
-    ZONES_1="cut@0=$base/cut.zone ../evil@0=$base/example.zone
-bad@=$base/example.zone" ZONES_2="dropped@$soon=$base/dropped.zone" \
-    ZONES_4="unread@0=$base/example.zone" $sh container/collect 2>"$tmp/errors"
+    ZONES_0="example=$base/example.zone missing=$base/missing.zone" \
+    ZONES_1="cut=$base/cut.zone ../evil=$base/example.zone" \
+    ZONES_2="dropped=$base/dropped.zone" \
+    ZONES_4="unread=$base/example.zone" $sh container/collect 2>"$tmp/errors"
 is "$?" 0 'collect succeeds'
-is "$(cat "$tmp/errors")" 'collect: a zone name that is not a TLD
-collect: no time for bad' \
-    'a zone name that is not a TLD is refused, and one with no time'
+is "$(cat "$tmp/errors")" 'collect: a zone name that is not a TLD' \
+    'a zone name that is not a TLD is refused'
 
 $sh container/results >"$tmp/results"
 is "$(tail -n 1 "$tmp/results")" 'done' 'the results end with done'
@@ -224,9 +223,8 @@ result()
 is "$(result example curl) $(result example gzip) $(result example awk) $(
     result example http) $(result example delegations)" '0 0 0 200 4' \
     'a zone read whole says so'
-is "$(expr "$(result example started)" '<=' "$soon") $(
-    expr "$(result dropped started)" '>=' "$soon")" '1 1' \
-    'a zone is not tried before its time'
+is "$(expr "$(result example started)" '>=' "$before")" 1 \
+    'a result says when its download began'
 whole=$(($(grep -n '^end	missing' "$tmp/results" | cut -d : -f 1)))
 is "$($sh container/results "$whole")" \
     "$(tail -n +$((whole + 1)) "$tmp/results")" \
