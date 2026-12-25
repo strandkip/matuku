@@ -58,7 +58,10 @@ export interface Statement {
 
 export const STATEMENTS = list as Statement[];
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+// A day that exists, as YYYY-MM-DD: 2026-02-30 would come back as another.
+const isDay = (d: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+    !Number.isNaN(Date.parse(d)) &&
+    new Date(d).toISOString().slice(0, 10) === d;
 const TLD = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 // What is wrong with a statement, or null. The tests hold the list to it.
@@ -72,8 +75,8 @@ export function wrong(s: Statement): string | null {
 	    s.quotation === "")
 		return "it does not say who says it, and where";
 	if (![s.checked, s.dated, refuses?.since]
-	    .every((d) => d === undefined || DAY.test(d)))
-		return "a date is not YYYY-MM-DD";
+	    .every((d) => d === undefined || isDay(d)))
+		return "a date is not a day, as YYYY-MM-DD";
 	if ((s.lang === undefined) !== (s.translation === undefined))
 		return "a translation needs a language, and the other way about";
 	for (const which of ["algorithms", "digests"] as const) {
