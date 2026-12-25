@@ -212,15 +212,15 @@ function dots(data: Data, tlds: Tld[]): string {
 	return `<div class="wide"><table class="lines dots">
 <colgroup><col>${columns.map(([, c]) => c === "" ? "<col>" :
 	    `<col class="${c}">`).join("")}<col></colgroup>
-<thead><tr><th scope="col">TLD</th>${head}<th scope="col">Denied</th></tr></thead>
+<thead><tr><th scope="col">TLD</th>${head}<th scope="col">Would be denied</th></tr></thead>
 <tbody>
 ${rows}
 </tbody></table></div>
 <p class="key" aria-hidden="true"><span><i></i>Seen</span>
 <span><b></b>Not observed</span>
-<span><span class="gap"></span>No zone data</span>
-<span>Denied: how many pairs seen are ones that the ${
-	    RULES_LINK} would deny</span></p>`;
+<span><span class="gap"></span>No zone data</span></p>
+<p class="sub">Would be denied: how many of the pairs seen in the TLD the ${
+	    RULES_LINK} would have its registry deny.</p>`;
 }
 
 // A digest type's name, short enough for a narrow column.
