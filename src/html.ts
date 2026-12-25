@@ -27,13 +27,14 @@
 import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
+import { stands, type Stand, type Statement } from "./statements.ts";
 import { VERSION } from "./style.ts";
 import { ROOT } from "./transfers.ts";
 import { atTime, CONTACT, count, DRAFT, DRAFT_NAME, fromWhom, invitation,
     inWords, isCurrent, levels, LICENCE, many, METHOD, noData, offerOf,
     offerWords, pairName, POST_QUANTUM, PRIVATE_USE, proofPath, PROOFS, readTlds,
-    rough, RULES, SEEN, seenIn, share, SOURCE, SOURCES, tally, TERMS,
-    why, zoneName, zonePath, zoneState, type Passage, type Tally } from "./words.ts";
+    rough, RULES, said, SEEN, seenIn, share, SOURCE, SOURCES, speakOf, STATED, tally, TERMS,
+    whereSaid, why, zoneName, zonePath, zoneState, type Passage, type Tally } from "./words.ts";
 
 export function esc(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -171,12 +172,21 @@ function shade(n: number, of: number): string {
 	    p < 0.6 ? "s4" : p < 0.9 ? "s5" : "s6";
 }
 
-// The style sheet draws <i> in a table of dots as a dot and <b> as a dash.
+// The style sheet draws <i> in a table of dots as a dot, <b> as a dash, <u> as
+// a ring, <u><i> as a dot in a ring, and <s> as a ring struck through.
 // With some 18 columns and 1,000 TLDs, the markup of each has to be short.
 const DOT = "<i>seen</i>";
 const NO_DOT = "<b>not observed</b>";
+const RING = "<u>the registry says so</u>";
+const BOTH = "<u><i>seen, and the registry says so</i></u>";
+const STRUCK = "<s>the registry says no longer</s>";
 const DASH = `<span class="dash" role="img" aria-label="not observed"></span>`;
-const GAP = `<span class="gap" role="img" aria-label="no zone data"></span>`;
+const GAP = `<span class="gap" role="img" aria-label="no information"></span>`;
+
+const mark = (seen: boolean, stand: Stand | undefined, empty: boolean) =>
+    seen ? (stand === "accepts" ? BOTH : DOT) :
+    stand === "accepts" ? RING : stand === "refuses" ? STRUCK :
+    empty ? GAP : NO_DOT;
 
 // Which TLDs the front page's table shows: all of them, sorted by a column,
 // a page at a time. There is no JavaScript, so each heading is a link.
@@ -232,6 +242,7 @@ function dots(data: Data, asked: View): string {
 		if (data.registries.denies(s).length > 0)
 			denied.set(s.tld, (denied.get(s.tld) ?? 0) + 1);
 	}
+	const said = stands(data.statements);
 	const id = (v: Value) => `${v.which[0]}${v.value}`;
 	// A value with no column is nothing to sort by.
 	const view = ["tld", "domains", "denied", ...columns.map(([v]) => id(v))]
@@ -253,15 +264,20 @@ function dots(data: Data, asked: View): string {
 	// What each TLD is sorted by. Equal ones have the largest first.
 	const column = columns.find(([v]) => id(v) === view.sort)?.[0];
 	const size = (t: Tld) => t.delegations ?? 0;
+	// Those seen come before those that a registry only says it accepts.
+	const has = (t: Tld, v: Value) => (seen.get(t.tld)?.has(v.which + v.value) ?
+	    2 : 0) + (said.get(t.tld)?.get(v.which + v.value) === "accepts" ? 1 : 0);
 	const number = (t: Tld): number => view.sort === "domains" ? size(t) :
 	    view.sort === "denied" ? denied.get(t.tld) ?? 0 :
-	    column !== undefined && seen.get(t.tld)?.has(column.which +
-		column.value) ? 1 : 0;
+	    column === undefined ? 0 : has(t, column);
 	const name = (a: Tld, b: Tld) => a.tld < b.tld ? -1 : 1;
 	const way = view.other ? -1 : 1;
-	// Those that we have never read come last, whichever way it is.
-	const sorted = [...data.tlds].sort((a, b) =>
-	    Number(a.lastRead === null) - Number(b.lastRead === null) ||
+	// Those that we know nothing of come last, whichever way it is. What a
+	// registry says is no help with numbers from its zone.
+	const numeric = view.sort === "domains" || view.sort === "denied";
+	const blank = (t: Tld) => Number(t.lastRead === null &&
+	    (numeric || !said.has(t.tld)));
+	const sorted = [...data.tlds].sort((a, b) => blank(a) - blank(b) ||
 	    way * (view.sort === "tld" ? name(a, b) : number(b) - number(a)) ||
 	    size(b) - size(a) || name(a, b));
 	const pages = Math.max(1, Math.ceil(sorted.length / PER_PAGE));
@@ -277,8 +293,8 @@ function dots(data: Data, asked: View): string {
 		const empty = t.lastRead === null && set === undefined;
 		return `<tr><th scope="row">${tldLink(t.tld)}</th><td class="n">${
 		    t.delegations === null ? "" : count(t.delegations)}${columns.map(
-		    ([v]) => `<td>${empty ? GAP :
-			set?.has(v.which + v.value) ? DOT : NO_DOT}`).join("")
+		    ([v]) => `<td>${mark(set?.has(v.which + v.value) ?? false,
+			said.get(t.tld)?.get(v.which + v.value), empty)}`).join("")
 		    }<td>${empty ? "" : denied.get(t.tld) ?? 0}</tr>`;
 	}).join("\n");
 	return `<div class="wide"><table class="lines dots">
@@ -294,8 +310,11 @@ ${rows}
 	    count(sorted.length)}</p>${turn(at + 1, "Next", ` rel="next"`)}${
 	    turn(pages, "Last")}</nav>
 <p class="key" aria-hidden="true"><span><i></i>Seen</span>
+<span><u></u>The registry says so</span>
+<span><u><i></i></u>Both</span>
+<span><s></s>The registry says no longer</span>
 <span><b></b>Not observed</span>
-<span><span class="gap"></span>No zone data</span></p>
+<span><span class="gap"></span>No information</span></p>
 <p class="sub">Would be denied: how many of the pairs seen in the TLD the ${
 	    RULES_LINK} would have its registry deny.</p>`;
 }
@@ -383,8 +402,31 @@ ${dots(data, view)}
 </section>
 <section class="folds">
 ${denied(data, pairs)}
-${[SEEN, RULES, SOURCES, TERMS].map(fold).join("\n")}
+${[SEEN, STATED, RULES, SOURCES, TERMS].map(fold).join("\n")}
 </section>` });
+}
+
+// What a registry says that it accepts, in its own words.
+function statement(data: Data, s: Statement): string {
+	const chips = (title: string, list: Value[], stand: string) =>
+	    list.length === 0 ? "" : `<p class="lab">${title}</p>
+<ul class="chips">${list.map((v) => `<li${stand}>${stand === "" ? "<u></u>" :
+	    ""}<a href="${valuePath(v)}"><strong>${v.value}</strong> ${
+	    esc(v.name)}</a></li>`).join("\n")}</ul>
+`;
+	return said(data, s).map(({ title, stand, values }) => {
+		const c = stand === "accepts" ? "" : stand === "refuses" ?
+		    ` class="no"` : ` class="un"`;
+		return `<h3>${esc(title)}</h3>
+${chips("Algorithms", values.algorithms, c)}${
+		    chips("Digest types", values.digests, c)}`;
+	}).join("") + `<h3>Source</h3>
+<p class="src"><strong>${s.kind === "message" ? "Message" : "Documentation"
+	    }</strong> from ${esc(s.by)}: <a href="${esc(s.url)}">${esc(s.title)
+	    }</a>${esc(whereSaid(s))}</p>
+<blockquote><p${s.lang === undefined ? "" : ` lang="${esc(s.lang)}"`}>${
+	    esc(s.quotation)}</p>${s.translation === undefined ? "" :
+	    `<p>${esc(s.translation)} (Our translation.)</p>`}</blockquote>`;
 }
 
 export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
@@ -420,6 +462,12 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 			}${p.lastVerdict === "valid" ? "" : ", unsupported"}`
 		    }</td></tr>`;
 	}).join("\n");
+	const stated = data.statements.length === 0 ? "" : `<section class="said">
+<h2>What the registry says</h2>
+<p class="sub">These are the registry&#8217;s words, and not what we have seen.</p>
+${data.statements.map((s) => statement(data, s)).join("\n")}
+</section>
+`;
 	return page({ title: `${zoneName(t.tld)} on tldparams`, path: zonePath(t.tld),
 	    fresh: data.fresh, body: `<div class="title"><h1>${esc(zoneName(t.tld))}</h1>
 <p>${data.sightings.length === 0 ? "" : `${many(distinct((s) => s.algorithm),
@@ -429,19 +477,19 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	    "delegation")}, ${count(t.signed ?? 0)} of them signed.`}</p>${offer === null ? "" : `
 <p>${esc(offerWords(offer)).replace(esc(offer.by),
 	    `<a href="${esc(offer.offered)}">${esc(offer.by)}</a>`)}</p>`}</div>
-${noData(t) ? `<section class="invite">
+${noData(t) ? `${stated}<section class="invite">
 <h2>Do you run .${esc(t.tld)}?</h2>
 ${invitation(t.tld).map((p) => `<p>${esc(p)}</p>`).join("\n")}
 <p><a class="button" href="mailto:${CONTACT}?subject=${
 	    encodeURIComponent(`Zone data for .${t.tld}`)}">Write to Joe</a>
 ${CONTACT}</p>
 </section>
-` : ""}<section>
+` : ""}${noData(t) && data.statements.length > 0 ? "" : `<section>
 ${t.lastRead === null ? "" : `<p class="sub">Numbers are delegations with
 each pair when the zone was last read. Follow one to its proof.</p>`}
 ${grid(data, cell)}
 </section>
-${data.sightings.length === 0 ? "" : `<section>
+`}${noData(t) ? "" : stated}${data.sightings.length === 0 ? "" : `<section>
 <h2>Evidence</h2>
 <div class="wide"><table class="lines"><thead><tr><th scope="col">Algorithm and
 digest type</th><th scope="col">First seen</th><th scope="col">Last seen</th><th
@@ -486,7 +534,13 @@ have read ${count(read)}`}. ${
 	    }</p></div>
 <section>
 <p class="sub">IANA: ${esc(v.description)}; ${levelWords(v)}.</p>
-${rows.size === 0 ? "<p>Not observed.</p>" : `<div class="wide"><table
+${(["accepts", "refuses"] as const).map((stand) => {
+		const tlds = speakOf(data, v, stand);
+		return tlds.length === 0 ? "" : `<p class="sub">${
+		    stand === "accepts" ? "Registries that say they accept it" :
+		    "Registries that say they no longer accept it for new keys"
+		    }: ${tlds.map(tldLink).join(", ")}.</p>\n`;
+	    }).join("")}${rows.size === 0 ? "<p>Not observed.</p>" : `<div class="wide"><table
 class="lines"><thead><tr><th scope="col">TLD</th>${columns.map((o) =>
 	    `<th scope="col">${isAlgorithm ? "With" : "With algorithm"} ${
 	    o.value} ${esc(o.name)}</th>`).join("")}</tr></thead><tbody>

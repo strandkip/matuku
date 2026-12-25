@@ -81,6 +81,8 @@ new method, not a new database.
 
 ## Statements from registry operators
 
+Decision 0005 replaces this section.
+
 Each is a directory added by pull request,
 `evidence/TLD/DATE-NAME/`, with `observation.json` and the artefact.
 Each says whether the artefact is public or private, with no default,

@@ -29,6 +29,7 @@ import { dayOf } from "./offers.ts";
 import { FIRST_HOUR, MAX_RUN } from "./run.ts";
 import { ROOT } from "./transfers.ts";
 import type { Source } from "./report.ts";
+import { STATEMENTS, type Statement } from "./statements.ts";
 import { lookup, type Reason, type Registry, type Which } from "./iana.ts";
 
 // An algorithm or a digest type, by IANA's registry.
@@ -131,6 +132,8 @@ export interface Data {
 	tlds: Tld[];
 	sightings: Sighting[];
 	root: { zone: Tld; sightings: Sighting[] } | null;
+	// What registries say, of all the TLDs or of the one asked for.
+	statements: Statement[];
 }
 
 const MINUTE = 60_000;
@@ -167,8 +170,8 @@ export function freshIn(zones: Tld[], asked: string | null,
 
 // What there is about all the TLDs, or about one. Null if IANA's registries
 // have never been fetched, without which nothing can be said.
-export async function load(db: D1Database, now: number, tld?: string):
-    Promise<Data | null> {
+export async function load(db: D1Database, now: number, tld?: string,
+    statements = STATEMENTS): Promise<Data | null> {
 	const [only, args] = tld === undefined ? ["", []] :
 	    ["WHERE z.tld = ?", [tld]];
 	const [registries, days, tlds, sightings] = await db.batch<any>([
@@ -226,6 +229,8 @@ export async function load(db: D1Database, now: number, tld?: string):
 		tlds: counted(zones), sightings: counted(seen),
 		root: root === undefined ? null : { zone: root,
 		    sightings: seen.filter((s) => s.tld === ROOT) },
+		statements: statements.filter((s) => tld === undefined ||
+		    s.tlds.includes(tld)),
 	};
 }
 

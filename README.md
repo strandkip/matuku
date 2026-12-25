@@ -40,11 +40,14 @@ applied to IANA's registries as they are that day. Every page has a text
 version at the same address with `.txt`, and most have `.json`; the front
 page's are https://tldparams.org/ds.txt and https://tldparams.org/ds.json.
 
+What registries say they accept is in [statements.json](statements.json),
+each with its source, and the site shows it apart from what has been seen.
+If you run a registry and have published such a list, please tell us.
+
 ## What comes next
 
-1. Statements from registry operators, such as an archived web page or
-   an e-mail, added to this repository by pull request.
-2. Charts over time.
+1. Charts over time.
+2. Zones that are not TLDs, such as com.br and co.uk.
 3. Other kinds of evidence, such as DNSSEC practice statements and
    tests over EPP.
 

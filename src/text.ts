@@ -27,8 +27,8 @@ import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
 import { atTime, CONTACT, count, DRAFT, fromWhom, invitation, inWords, kindOf,
-    levels, LICENCE, many, METHOD, noData, offerOf, offerWords, pairName, proofPath, readTlds, SITE,
-    tally, why, zoneName, zonePath, zoneState } from "./words.ts";
+    levels, LICENCE, many, METHOD, noData, offerOf, offerWords, pairName, proofPath, readTlds, said,
+    SITE, speakOf, tally, whereSaid, why, zoneName, zonePath, zoneState } from "./words.ts";
 
 // Columns lined up, the first to the left and the others too, with no
 // blanks at the ends of lines.
@@ -101,7 +101,23 @@ export function everyTld(data: Data): string {
 		    String(t.delegations ?? "-"), String(t.signed ?? "-"),
 		    list(s.map((x) => x.algorithm)),
 		    list(s.map((x) => x.digestType))];
-	    })]) + `\n${TERMS_LINE}`;
+	    })]) + (data.statements.length === 0 ? "" :
+	    "\nWhat registries say they accept for new keys\n\n" +
+	    table([["TLD", "ALGORITHMS", "DIGEST TYPES"],
+		...data.statements.flatMap((x) => x.tlds.map((tld) => [tld,
+		    list(x.accepts.algorithms), list(x.accepts.digests)]))])) +
+	    `\n${TERMS_LINE}`;
+}
+
+function statements(data: Data): string {
+	return data.statements.map((s) => "What the registry says, and not what " +
+	    "we have seen\n\n" + said(data, s).map(({ title, values }) =>
+	    `${title}:\n` + [...values.algorithms, ...values.digests].map((v) =>
+		`  ${kindOf(v)} ${v.value} ${v.name}\n`).join("")).join("\n") +
+	    "\n" + wrap(`${s.kind === "message" ? "Message" : "Documentation"
+	    } from ${s.by}: ${s.title}${whereSaid(s)}`) + `${s.url}\n\n` +
+	    wrap(`\u201c${s.quotation}\u201d`) + (s.translation === undefined ? "" :
+	    wrap(`Our translation: ${s.translation}`)) + "\n").join("");
 }
 
 export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
@@ -109,6 +125,7 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	const offer = offerOf(t);
 	return `${zoneName(t.tld)}\n${SITE}${zonePath(t.tld)}\n\n` +
 	    wrap(zoneState(t, data.asked).join(" ")) + "\n" +
+	    statements(data) +
 	    (noData(t) ? invitation(t.tld).map((p) => `${wrap(p)}\n`).join("") +
 		`${CONTACT}\n\n` : "") +
 	    (offer === null ? "" : `${wrap(offerWords(offer))}${offer.offered}\n\n`) +
@@ -136,7 +153,13 @@ export function oneValue(data: Data, v: Value): string {
 	    (mine.length === 0 ? "Not observed.\n" : table([["TLD", "ALG", "NAME",
 		"DIGEST", "NAME", "FIRST", "LAST"], ...mine.map((s) =>
 		[s.tld, ...names(data, s), s.first, s.last])])) +
-	    `\n${TERMS_LINE}`;
+	    (["accepts", "refuses"] as const).map((stand) => {
+		const tlds = speakOf(data, v, stand);
+		return tlds.length === 0 ? "" : "\n" + wrap(
+		    `Registries that say they ${stand === "accepts" ?
+			"accept it" : "no longer accept it for new keys"}: ${
+			tlds.join(", ")}.`);
+	    }).join("") + `\n${TERMS_LINE}`;
 }
 
 export function proof(data: Data, tld: string, p: Pair, first: Stored,
@@ -186,13 +209,15 @@ export function frontJson(data: Data): unknown {
 	    tlds: data.tlds.map((t) => ({ tld: t.tld, lastRead: t.lastRead,
 		source: t.source, lastOffered: t.lastOffered,
 		delegations: t.delegations,
-		signed: t.signed })) };
+		signed: t.signed })),
+	    statements: data.statements };
 }
 
 export function oneTldJson(data: Data, t: Tld, proofs: ProofRow[]): unknown {
 	const proved = new Map(proofs.map((p) => [key(p), p]));
 	const iso = (ms: number) => new Date(ms).toISOString();
-	return { ...about, ...t, offer: offerOf(t), pairs: data.sightings.map((s) => {
+	return { ...about, ...t, offer: offerOf(t), statements: data.statements,
+	    pairs: data.sightings.map((s) => {
 		const { tld: _, ...rest } = s;
 		const p = proved.get(key(s));
 		return { ...rest,
@@ -205,7 +230,9 @@ export function oneTldJson(data: Data, t: Tld, proofs: ProofRow[]): unknown {
 }
 
 export function oneValueJson(data: Data, v: Value): unknown {
-	return { ...about, ...valueJson(v), seen: data.sightings.filter((s) =>
+	return { ...about, ...valueJson(v),
+	    registriesSayAccepted: speakOf(data, v, "accepts"),
+	    registriesSayNoLonger: speakOf(data, v, "refuses"), seen: data.sightings.filter((s) =>
 	    (v.which === "algorithms" ? s.algorithm : s.digestType) ===
 	    v.value) };
 }

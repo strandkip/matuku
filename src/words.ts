@@ -27,7 +27,8 @@
 import { RESOLVER } from "./proof.ts";
 import { ROOT, TRANSFERS, type Transfer } from "./transfers.ts";
 import type { Data, Pair, Sighting, Tld, Value } from "./data.ts";
-import type { Reason } from "./iana.ts";
+import type { Reason, Which } from "./iana.ts";
+import type { Stand, Statement } from "./statements.ts";
 
 export const SITE = "https://tldparams.org";
 export const SOURCE = "https://github.com/strandkip/matuku";
@@ -126,6 +127,42 @@ export const invitation = (tld: string): string[] => [
     "algorithm and digest type, the name of one domain that proves it.",
     "If you cannot share the zone, we would still like to hear from you: " +
     "how many delegations have each pair, or which ones you accept."];
+
+// What a registry's statement says of the values, as titles and lists. What it
+// does not mention, of those that the proposed rules would accept, is a list
+// too: we read nothing into it, but it is worth seeing.
+export function said(data: Data, s: Statement):
+    { title: string; stand: Stand | null; values: Record<Which, Value[]> }[] {
+	const { registries } = data;
+	const lists = (of: (which: Which) => Value[]) => ({
+	    algorithms: of("algorithms"), digests: of("digests") });
+	const since = s.refuses?.since;
+	return [
+		{ title: "Accepted for new keys", stand: "accepts" as const,
+		    values: lists((w) => s.accepts[w]
+			.map((v) => registries.value(w, v))) },
+		{ title: "No longer accepted for new keys" + (since === undefined ?
+		    "" : `, since ${inWords(since)}`), stand: "refuses" as const,
+		    values: lists((w) => (s.refuses?.[w] ?? [])
+			.map((v) => registries.value(w, v))) },
+		{ title: "Not mentioned", stand: null,
+		    values: lists((w) => registries.accepted(w).filter((v) =>
+			!s.accepts[w].includes(v.value) &&
+			!s.refuses?.[w].includes(v.value))) },
+	].filter((g) => g.values.algorithms.length + g.values.digests.length > 0);
+}
+
+// Where a statement is, after its title.
+export const whereSaid = (s: Statement): string =>
+    [s.section, ...(s.language === undefined ? [] : [`in ${s.language}`])]
+	.filter((x) => x !== undefined).map((x) => `, ${x}`).join("") + "." +
+    (s.dated === undefined ? "" : ` Dated ${inWords(s.dated)}.`) +
+    ` We last checked it on ${inWords(s.checked)}.`;
+
+// Registries that speak of a value, as the TLDs they speak for.
+export const speakOf = (data: Data, v: Value, stand: Stand): string[] =>
+    [...new Set(data.statements.filter((s) =>
+	s[stand]?.[v.which].includes(v.value)).flatMap((s) => s.tlds))].sort();
 
 // What is known of a TLD's zone, in sentences.
 export function zoneState(t: Tld, asked: string | null): string[] {
@@ -237,11 +274,19 @@ export const SOURCES: Passage = ["Where the data comes from",
     "domain name for each (algorithm, digest type, TLD) that we " +
     "subsequently look up in the DNS for the proof. Our access to zone data " +
     "through CZDS comes and goes over time. A TLD whose zone we have never " +
-    "read shows as \u201cno zone data\u201d. Most country-code TLDs are " +
+    "read shows as \u201cno information\u201d, unless its registry has said " +
+    "what it accepts. Most country-code TLDs are " +
     "not in CZDS. Some registries offer their zones by zone transfer, and we " +
     "read those once a day too: each one\u2019s page says so. The root zone is " +
     "one of them, but it is not counted as a TLD. IANA\u2019s list says " +
     "which TLDs there are."];
+
+export const STATED: Passage = ["What a registry says",
+    "Some registries say which algorithms and digest types they accept, in " +
+    "their documentation or in public messages. We show that apart from what " +
+    "we have seen, with a link and a quotation, and it is never counted in a " +
+    "total or a share. A registry\u2019s list of algorithms and its list of " +
+    "digest types say nothing of which pairs it accepts, so neither do we."];
 
 export const PROOFS: Passage = ["What a proof is",
     "For each (algorithm, digest type) pair seen in a TLD, we ask one of " +
@@ -263,4 +308,5 @@ export const TERMS: Passage = ["Terms",
     "tldparams.org. The proofs are not, since they name domains: they may " +
     "not be used for marketing or solicitation."];
 
-export const METHOD: Passage[] = [SEEN, RULES, SOURCES, PROOFS, TERMS];
+export const METHOD: Passage[] = [SEEN, STATED, RULES, SOURCES, PROOFS,
+    TERMS];

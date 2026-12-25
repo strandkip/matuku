@@ -10,3 +10,4 @@ and why.
 | [0002](0002-design.md) | The design | Accepted |
 | [0003](0003-what-we-take-from-czds.md) | What we take from CZDS | Accepted |
 | [0004](0004-zones-by-transfer.md) | Zones that we transfer | Accepted |
+| [0005](0005-what-registries-say.md) | What registries say they accept | Accepted |
