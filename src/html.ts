@@ -585,7 +585,7 @@ ${invitation(t.tld).map((p) => `<p>${esc(p)}</p>`).join("\n")}
 	    encodeURIComponent(`Zone data for .${t.tld}`)}">Write to Joe</a>
 ${CONTACT}</p>
 </section>
-` : ""}${noData(t) && data.statements.length > 0 ? "" : `<section>
+` : ""}${t.lastRead === null && data.statements.length > 0 ? "" : `<section>
 ${t.lastRead === null ? "" : `<p class="sub">Numbers are delegations with
 each pair when the zone was last read. Follow one to its proof.</p>`}
 ${grid(data, cell)}

@@ -79,7 +79,8 @@ than the evidence shows.
   as part of the pattern's syntax.
 - kdig's `-k` file is not BIND's format, but `ALGORITHM:NAME:SECRET`. It
   exits with 1 if a transfer is refused, fails its TSIG or is cut short
-  (tried with Knot 3.3.4, 25 December 2026).
+  (tried with Knot 3.3.4, 25 December 2026). Without `-q`, it takes a zone
+  called `ch` for the class CHAOS, asks for nothing, and exits with 0.
 - A proof is kept only if it validates here from IANA's trust anchors. An
   algorithm that Workers cannot check gives the verdict "unsupported".
 - Every check-in begins with a new token and the full list of zones,

@@ -272,6 +272,7 @@ record one.short. ns ns1.example.net. >>"$SERVE/short@192.0.2.1"
 { cat "$SERVE/short@192.0.2.1"; soa short.; } >"$SERVE/short@192.0.2.2"
 zone >"$SERVE/broken@192.0.2.1"
 echo 1 >"$SERVE/broken@192.0.2.1.exit"
+{ soa ch.; record one.ch. ns ns1.example.net.; soa ch.; } >"$SERVE/ch@192.0.2.1"
 {
   soa .
   record . ns a.root-servers.net.
@@ -280,12 +281,14 @@ echo 1 >"$SERVE/broken@192.0.2.1.exit"
   soa .
 } >"$SERVE/.@192.0.2.1"
 
-PATH=$top/tests/stubs:$PATH TRANSFERS='.|192.0.2.1|' \
+PATH=$top/tests/stubs:$PATH TRANSFERS='.|192.0.2.1| ch|192.0.2.1|' \
     $sh container/collect 2>"$tmp/errors"
 is "$? $(cat "$tmp/errors")" '0 ' 'transfers alone need no token'
 $sh container/results >"$tmp/results"
 is "$(grep '^end' "$tmp/results") $(result . kdig) $(tail -n 1 "$tmp/results")" \
-    "$(printf 'end\t. 0 done')" 'transfers alone are read'
+    "$(printf 'end\t.\nend\tch 0 done')" 'transfers alone are read'
+is "$(result ch kdig) $(result ch delegations)" '0 1' \
+    'ch is a zone, not the class CHAOS'
 
 PATH=$top/tests/stubs:$PATH TOKEN=abc ZONES_0="example=$base/example.zone" \
     TRANSFERS='.|192.0.2.1| example|192.0.2.1,192.0.2.2|hmac-sha512:k:c2VjcmV0

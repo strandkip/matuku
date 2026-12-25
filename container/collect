@@ -132,7 +132,8 @@ done
 
 # transfer ZONE SERVER: the zone on standard output, a record a line. A
 # server that says nothing for a minute is given up. The key goes in a
-# file, so that ps(1) never shows it; kdig checks each message's TSIG.
+# file, so that ps(1) never shows it; kdig checks each message's TSIG. The
+# zone needs its -q: by itself, kdig takes "ch" for the class CHAOS.
 transfer()
 {
   if [ -s "$out/key" ]
@@ -143,7 +144,7 @@ transfer()
   name=$1
   shift 2
   kdig "$@" +noall +answer +noidn +retry=0 +timeout=60 \
-      "@$server" "$name" AXFR 2>/dev/null
+      "@$server" -q "$name" -t AXFR 2>/dev/null
 }
 
 for item in $transfers
