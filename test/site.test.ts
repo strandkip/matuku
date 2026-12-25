@@ -53,6 +53,15 @@ const DAYS = ["2026-12-26", "2026-12-27"];
 
 // COM read on both days, with 13/2, 8/2 on the first alone, and 18/2 and 1/1
 // on the second; MUSEUM only on the first, and then not offered; ORG never.
+// A statement, for one TLD.
+const says = (tld: string, accepts: number[], refuses: number[]):
+    Statement => ({ tlds: [tld], by: "R & Co", kind: "documentation",
+    title: "Rules", url: "https://registry.example/?a&b",
+    checked: "2026-12-25",
+    accepts: { algorithms: accepts, digests: [2] },
+    refuses: { algorithms: refuses, digests: [], since: "2021-08-22" },
+    quotation: "\u3042 <b>", lang: "ja", translation: "Yes & no" });
+
 async function make(options: { empty?: boolean; unread?: boolean;
     statements?: Statement[] } = {}) {
 	const { db, d1 } = await database();
@@ -171,6 +180,11 @@ test("a TLD not offered, not read and unknown are three things", async () => {
 	assert.match(org, /has not been read yet\. On 27 December 2026 it could not be read\./);
 	assert.match(org, /aria-label="no information"/);
 	assert.doesNotMatch(org, /class="cell none"/);
+	// Its registry's words are information, so no table says there is none.
+	const { get: told } = await make({ statements: [says("org", [13], [5])] });
+	const words = await told("/ds/tld/org");
+	assert.match(words, /What the registry says/);
+	assert.doesNotMatch(words, /aria-label="no information"/);
 	assert.match(rowOf(await get("/"), ">org<"),
 	    /aria-label="no information"/);
 	for (const form of ["", ".txt", ".json"]) {
@@ -235,13 +249,6 @@ test("the table of TLDs is sorted by any heading, either way", async () => {
 });
 
 test("what a registry says is shown apart from what is seen", async () => {
-	const says = (tld: string, accepts: number[], refuses: number[]):
-	    Statement => ({ tlds: [tld], by: "R & Co", kind: "documentation",
-	    title: "Rules", url: "https://registry.example/?a&b",
-	    checked: "2026-12-25",
-	    accepts: { algorithms: accepts, digests: [2] },
-	    refuses: { algorithms: refuses, digests: [], since: "2021-08-22" },
-	    quotation: "\u3042 <b>", lang: "ja", translation: "Yes & no" });
 	const statements = [says("com", [13, 253], [8, 5]),
 	    says("nl", [13, 19], [5])];
 	const said = await make({ statements });

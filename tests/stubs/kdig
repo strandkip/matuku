@@ -41,7 +41,17 @@ do
     server=${1#@}
     ;;
 
-  +*|AXFR)
+  -q)
+    shift
+    zone=$1
+    ;;
+
+  -t)
+    shift
+    ;;
+
+  # A class, as the real one has it, and not a zone.
+  +*|AXFR|ch|in)
     ;;
 
   *)
