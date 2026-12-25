@@ -184,7 +184,12 @@ do
     { transfer "$zone" "$server"; echo "$?" >"$out/kdig"; } |
         ${AWK:-awk} -v zone="$zone" -f "$here/zone.awk" >"$out/counts"
     status=$?
-    [ "$(cat "$out/kdig")" -ne 0 ] || break
+    # Whole, if it succeeded and has the SOA at both ends.
+    if [ "$(cat "$out/kdig")" -eq 0 ] &&
+        [ "$(grep -c '^[a-z]*_soa	1$' "$out/counts")" -eq 2 ]
+    then
+      break
+    fi
   done
   rm -f "$out/key"
 

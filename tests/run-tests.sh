@@ -262,6 +262,9 @@ is "$? $(cat "$tmp/errors")" '1 collect: the token has characters no token has' 
 
 { zone; soa example.; } >"$SERVE/example@192.0.2.2"
 cp "$SERVE/example@192.0.2.2" "$SERVE/broken@192.0.2.1"
+soa short. >"$SERVE/short@192.0.2.1"
+record one.short. ns ns1.example.net. >>"$SERVE/short@192.0.2.1"
+{ cat "$SERVE/short@192.0.2.1"; soa short.; } >"$SERVE/short@192.0.2.2"
 zone >"$SERVE/broken@192.0.2.1"
 echo 1 >"$SERVE/broken@192.0.2.1.exit"
 {
@@ -274,12 +277,12 @@ echo 1 >"$SERVE/broken@192.0.2.1.exit"
 
 PATH=$top/tests/stubs:$PATH TOKEN=abc ZONES_0="example=$base/example.zone" \
     TRANSFERS='.|192.0.2.1| example|192.0.2.1,192.0.2.2|hmac-sha512:k:c2VjcmV0
-broken|192.0.2.1| none|192.0.2.1,192.0.2.3| ../x|192.0.2.1| a|-k;x|' \
+broken|192.0.2.1| none|192.0.2.1,192.0.2.3| short|192.0.2.1,192.0.2.2| ../x|192.0.2.1| a|-k;x|' \
     $sh container/collect 2>"$tmp/errors"
 is "$?" 0 'collect with transfers succeeds'
 $sh container/results >"$tmp/results"
 is "$(grep '^end' "$tmp/results" | cut -f 2 | tr '\n' ' ')" \
-    'example . example broken none ' "transfers come after CZDS's zones"
+    'example . example broken none short ' "transfers come after CZDS's zones"
 is "$(cat "$tmp/errors")" 'collect: a zone name that is not a TLD
 collect: a server that is not a name or an address' \
     'transfers that make no sense are refused'
@@ -288,6 +291,8 @@ is "$(result . kdig) $(result . delegations) $(result . signed) $(
     'the root zone is read, and is not its own delegation'
 is "$(result example kdig) $(result example delegations | tail -n 1)" '0 4' \
     'the second server is asked if the first fails'
+is "$(result short kdig) $(result short last_soa)" '0 1' \
+    'the second server is asked if the first stops short without failing'
 is "$(result broken kdig) $(result none kdig)" '1 1' \
     'a transfer that fails says so'
 is "$(cat "$SERVE/key")" 'hmac-sha512:k:c2VjcmV0' 'the key reaches kdig in a file'
