@@ -56,6 +56,20 @@ test("a day's totals are kept, and a zone not read has none", async () => {
 	    [["com", ONE, 8, 2, 1], ["com", ONE, 13, 2, 2]]);
 });
 
+test("a zone's report replaces an earlier one for the day", async () => {
+	const { store, rows } = await open();
+	await store.readings(ONE, reports(report("com") + report("org")));
+	await store.readings(TWO, reports(report("com")));
+	await store.readings(ONE, reports(
+	    report("com").replace("pair\t8\t2\t1\n", "")));
+	assert.deepEqual(rows("SELECT * FROM totals"),
+	    [["com", ONE, 13, 2, 2], ["com", TWO, 8, 2, 1],
+	    ["com", TWO, 13, 2, 2], ["org", ONE, 8, 2, 1],
+	    ["org", ONE, 13, 2, 2]]);
+	await store.readings(ONE, reports(report("org", { curl: "18" })));
+	assert.deepEqual(rows(`SELECT * FROM totals WHERE tld = 'org'`), []);
+});
+
 test("a pair keeps its first day, and its last", async () => {
 	const { store, rows } = await open();
 	const without = report("com").replace("pair\t8\t2\t1\n", "")
