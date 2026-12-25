@@ -280,6 +280,9 @@ function viewPath(v: View): string {
 }
 
 // The form that chooses which TLDs the table shows. It keeps the order.
+// Reset is a link if there is something to undo. If not, a link would be to
+// this same page, which a browser does not load again, so boxes changed but
+// not yet sent would stay as they were; a reset button puts them back.
 function filter(v: View): string {
 	const boxes = (group: keyof typeof BOXES, legend: string) =>
 	    `<fieldset><legend>${legend}</legend>
@@ -294,9 +297,10 @@ ${boxes("type", "Show")}
 ${boxes("info", "With")}
 <label>Name includes<input name="name" value="${esc(v.name)}" maxlength="63"
   autocapitalize="off" autocomplete="off" spellcheck="false"></label>
-<button>Filter</button>${filtered(v) ? `
-<a href="${viewPath({ ...FIRST_VIEW, sort: v.sort, other: v.other })
-	    }">Show all</a>` : ""}
+<button>Filter</button>
+${filtered(v) ? `<a class="button" href="${viewPath({ ...FIRST_VIEW,
+	    sort: v.sort, other: v.other }).replace(/#.*/, "#tlds")}">Reset</a>` :
+	    `<button type="reset">Reset</button>`}
 </form>`;
 }
 
