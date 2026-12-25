@@ -22,6 +22,9 @@
 # Deploying needs the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
 # repository secrets: see docs/setup.md. GitHub never collects zones
 # (docs/decisions/0001).
+#
+# This repository's git objects are named by SHA-256, not SHA-1, which
+# actions/checkout understands from v6.0.3.
 
 name: CI
 
@@ -40,7 +43,7 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -54,7 +57,7 @@ jobs:
       - run: AWK=original-awk sh tests/run-tests.sh
       # OpenBSD's sh differs from the others in ways Linux cannot
       # otherwise catch. Ubuntu has no oksh, so build joksh.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           repository: strandkip/joksh
           ref: joksh-1.0
@@ -68,7 +71,7 @@ jobs:
     runs-on: ubuntu-24.04
     concurrency: deploy
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 22

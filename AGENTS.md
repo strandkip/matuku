@@ -53,6 +53,9 @@ than the evidence shows.
   TypeScript only (no enums, namespaces or parameter properties), and
   imports name the `.ts` file. No runtime dependencies; development ones
   are pinned exactly.
+- The repository's git objects are named by SHA-256, unlike the other
+  Strandkip repositories': commit IDs are 64 digits, and older tools,
+  such as actions/checkout before v6.0.3, cannot read it.
 - Cloud sessions cannot reach czds.icann.org, nor Debian's package
   servers from a Docker build. The image needs no packages, so it can be
   built there. `npx wrangler dev --test-scheduled` runs the whole thing
