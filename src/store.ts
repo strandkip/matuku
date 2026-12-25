@@ -48,8 +48,8 @@ export interface Store {
 // What every proof carries, since it names a domain (decision 0003).
 export const NOTICE = "This names a domain found with the help of CZDS. " +
     "It is published only as evidence of what a TLD's registry accepts. " +
-    "You may not use it for marketing, or to send mail, make calls or " +
-    "otherwise solicit anyone.";
+    "You may not use it for marketing, to send mail, to make calls or for " +
+    "any other kind of solicitation.";
 
 export class CloudStore implements Store {
 	db: D1Database;
