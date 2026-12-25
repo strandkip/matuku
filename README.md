@@ -46,9 +46,11 @@ request.
 ## What is kept, and for how long
 
 The Worker's log is kept by Cloudflare for seven days. The Worker itself
-keeps the last counts for the zones in the trial, and the days on which
-CZDS offered each zone, until the first release replaces them. Nothing
-else is kept
+keeps two things until the first release replaces them: the last counts
+for each zone in the trial, each overwriting the one before; and, for
+each zone CZDS offers, the first and last day of each time it was on the
+list, which grows only when a zone leaves and comes back. Nothing else
+is kept
 ([decision 0003](docs/decisions/0003-what-we-take-from-czds.md)).
 
 ## Building and testing
