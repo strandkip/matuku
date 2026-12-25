@@ -267,6 +267,33 @@ test("results the store would not take are asked for again", async () => {
 	assert.equal(fake.stops, 1);
 });
 
+test("a day's file that could not be written is written later",
+    async () => {
+	const fake = new Fake();
+	await fake.hour();
+	fake.results = all(fake);
+	const world = fake.world();
+	world.store.finish = async () => { throw new Error("R2 is busy"); };
+	const { hour, minute } = await import("../src/run.ts");
+	fake.time += 60_000;
+	await minute(world);
+	assert.equal(fake.state!.run, null);
+	assert.equal(fake.stops, 1);
+	assert.equal(fake.readings.length, 3);
+	fake.later(1);
+	await hour(world);
+	assert.equal(fake.said("could not write the day's file").length, 2);
+	assert.deepEqual(fake.finished, []);
+
+	fake.later(1);
+	await fake.hour();
+	assert.deepEqual(fake.finished, ["2026-12-26"]);
+	fake.later(1);
+	await fake.hour();
+	assert.deepEqual(fake.finished, ["2026-12-26"]);
+	assert.equal(fake.started.length, 1);
+});
+
 test("a check-in that could not be stored is done again", async () => {
 	const fake = new Fake();
 	fake.broken = true;

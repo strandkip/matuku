@@ -89,6 +89,8 @@ export interface State {
 	run: Run | null;
 	// The last day on which IANA's registries were fetched.
 	registries?: string;
+	// Days whose files are still to be written.
+	unwritten?: string[];
 }
 
 export const NEW_STATE: State = {
@@ -163,6 +165,10 @@ export async function hour(world: World): Promise<void> {
 	// A Container that has not stopped still has the last run's results.
 	if (state.run !== null || world.container.running())
 		return;
+	if (state.unwritten?.length) {
+		await files(world, state);
+		await world.save(state);
+	}
 	if (state.registries !== day && await registries(world)) {
 		state.registries = day;
 		await world.save(state);
@@ -290,12 +296,8 @@ export async function minute(world: World): Promise<void> {
 			    "the Container stopped early",
 			    { missing: missing.length,
 			    first: missing.slice(0, 10) });
-		try {
-			await world.store.finish(run.day);
-		} catch (e) {
-			world.log("could not write the day's file",
-			    { day: run.day, why: String(e) });
-		}
+		state.unwritten = [...state.unwritten ?? [], run.day];
+		await files(world, state);
 		state.run = null;
 	}
 	// Saved before the Container is stopped: were stopping it to fail,
@@ -303,6 +305,22 @@ export async function minute(world: World): Promise<void> {
 	await world.save(state);
 	if (running && state.run === null)
 		await stop(world);
+}
+
+// Write the files of the days that want them. Those that cannot be written
+// are tried again by the next hour().
+async function files(world: World, state: State): Promise<void> {
+	const left: string[] = [];
+	for (const day of state.unwritten ?? []) {
+		try {
+			await world.store.finish(day);
+		} catch (e) {
+			world.log("could not write the day's file",
+			    { day, why: String(e) });
+			left.push(day);
+		}
+	}
+	state.unwritten = left;
 }
 
 // Take in what the Container has printed since the last time, and say
