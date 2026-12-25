@@ -20,17 +20,32 @@
  */
 
 /*
- * The Worker. Its cron collects the zones' totals each day.
- * Its one page says that there is nothing to see yet.
+ * The Worker. Its cron collects the zones' totals each day, and the rest is
+ * the site.
  */
 
 import type { Env } from "./collector.ts";
-import { answer } from "./page.ts";
+import { answer } from "./site.ts";
 
 export { Collector } from "./collector.ts";
 
 export default {
-	fetch: (request) => answer(request),
+	// Pages are made from the database at most once in five minutes in
+	// each of Cloudflare's data centres, however many people ask.
+	async fetch(request, env, ctx) {
+		const url = new URL(request.url);
+		if (request.method !== "GET" || url.pathname === "/ds/lookup")
+			return answer(request, env);
+		// Nothing after a ? changes a page.
+		const key = new URL(url.pathname, url.origin).href;
+		const kept = await caches.default.match(key);
+		if (kept !== undefined)
+			return kept;
+		const response = await answer(request, env);
+		if (response.status === 200)
+			ctx.waitUntil(caches.default.put(key, response.clone()));
+		return response;
+	},
 	async scheduled(_controller, env) {
 		await env.COLLECTOR.getByName("czds").hour();
 	},
