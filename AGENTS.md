@@ -55,8 +55,20 @@ than the evidence shows.
 - "Not observed", never "not supported". We look only for signs that a
   pair is accepted.
 - The format of CZDS's files comes from older registry agreements: one
-  record a line, every field present, the SOA first and again last. What
-  the trial finds should be written here.
+  record a line, every field present, the SOA first and again last. The
+  trial (25 December 2026) found museum and com both so, so a zone
+  without its second SOA has not been read whole.
+- The trial's measurements: CZDS offered 1,035 zones. com was 5.3 GB
+  compressed and 28.1 GB unpacked, 455 million lines, and took 24
+  minutes and 374 seconds of CPU on a `basic` instance: the quarter of a
+  vCPU was the limit, not the network. museum took under a second.
+- com's DS records had 18 algorithm numbers, obsolete, post-quantum and
+  private-use ones among them, and digest types 1, 2, 3, 4 and 6: 51
+  pairs. Pages cannot assume a short list of either.
+- Stopping the Container can fail with "Network connection lost." (seen
+  30 seconds after the trial finished). Save first, then stop it. If it
+  will not stop, leave it alone for longer than its inactivity timeout:
+  an alarm each minute would keep it alive.
 - The tests run under plain Node.js with type stripping: erasable
   TypeScript only (no enums, namespaces or parameter properties), and
   imports name the `.ts` file. No runtime dependencies; development ones

@@ -40,6 +40,11 @@ const HOUR = 60 * MINUTE;
 
 // CZDS allows one download of a zone in 24 hours.
 export const BETWEEN_DOWNLOADS = 24 * HOUR;
+// After telling the Container to stop, look again after this long. It
+// is longer than the time after which Cloudflare stops a Container that
+// has been left alone (INACTIVE in src/collector.ts), so that asking
+// again and again does not keep alive one that will not stop.
+export const AFTER_STOP = 15 * MINUTE;
 // The Container is stopped after this long, whatever it is doing.
 export const MAX_RUN = 4 * HOUR;
 // Check-ins that fail in a day before we leave CZDS alone until the
@@ -82,8 +87,8 @@ export interface World {
 	now(): number;
 	load(): Promise<State | undefined>;
 	save(state: State): Promise<void>;
-	// Call minute() again in a minute.
-	wake(): Promise<void>;
+	// Call minute() after this many milliseconds, and not before.
+	wake(after: number): Promise<void>;
 	log(message: string, details?: Record<string, unknown>): void;
 	container: {
 		running(): boolean;
@@ -110,7 +115,8 @@ export async function hour(world: World): Promise<void> {
 	const now = world.now();
 	const day = dayOf(now);
 
-	if (state.run !== null)
+	// A Container that has not stopped still has the last run's results.
+	if (state.run !== null || world.container.running())
 		return;
 	if (state.day !== day) {
 		state.day = day;
@@ -166,19 +172,23 @@ export async function hour(world: World): Promise<void> {
 	await world.save(state);
 	if (state.run === null)
 		return;
-	await world.wake();
+	await world.wake(MINUTE);
 	await world.container.start({ TOKEN: token,
 	    ZONES: zones.map((z) => `${z}=${links.get(z)}`).join(" ") });
 	world.log("started the Container", { zones });
 }
 
-// Called each minute while there is a run.
+// Called each minute while there is a run, and once after it.
 export async function minute(world: World): Promise<void> {
 	const state = structuredClone(await world.load() ?? NEW_STATE);
 	const run = state.run;
-	if (run === null)
+	if (run === null) {
+		// It should have stopped with the last run.
+		if (world.container.running())
+			await stop(world);
 		return;
-	await world.wake();
+	}
+	await world.wake(MINUTE);
 
 	const late = world.now() - run.started >= MAX_RUN;
 	const running = world.container.running();
@@ -206,11 +216,24 @@ export async function minute(world: World): Promise<void> {
 		if (missing.length > 0)
 			world.log(late ? "stopped the Container: out of time" :
 			    "the Container stopped early", { missing });
-		if (running)
-			await world.container.stop();
 		state.run = null;
 	}
+	// Saved before the Container is stopped: were stopping it to fail,
+	// what it read would be forgotten, and downloaded again.
 	await world.save(state);
+	if (running && state.run === null)
+		await stop(world);
+}
+
+// Stop the Container. If that fails, minute() tries again later.
+async function stop(world: World): Promise<void> {
+	await world.wake(AFTER_STOP);
+	try {
+		await world.container.stop();
+	} catch (e) {
+		world.log("the Container did not stop cleanly",
+		    { why: String(e) });
+	}
 }
 
 // Take in a zone's report, once.

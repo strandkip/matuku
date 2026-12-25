@@ -47,8 +47,8 @@ test("the trial reads each wanted zone once, in order", async () => {
 	assert.equal(fake.state!.run, null);
 
 	// The alarm goes off once more, then no more.
-	await fake.minute();
-	assert.equal(fake.awake, false);
+	await fake.minute(15);
+	assert.equal(fake.alarm, null);
 
 	// The next day it checks in, and downloads nothing.
 	fake.later(24);
@@ -156,6 +156,23 @@ test("a zone that failed waits 24 hours, and three times is enough",
 	assert.equal(fake.started.length, 3);
 });
 
+test("a zone without its last SOA is not read, and waits a day",
+    async () => {
+	const fake = new Fake();
+	fake.wanted = ["com"];
+	fake.results = report("com", { last_soa: "0" }) + DONE;
+	await fake.hour();
+	await fake.minute();
+	assert.equal(fake.state!.zones.com!.read, false);
+	assert.equal(fake.said("could not read a zone").length, 1);
+	fake.later(1);
+	await fake.hour();
+	assert.equal(fake.started.length, 1);
+	fake.later(24);
+	await fake.hour();
+	assert.equal(fake.started.length, 2);
+});
+
 test("the Container is stopped after four hours", async () => {
 	const fake = new Fake();
 	await fake.hour();
@@ -170,13 +187,49 @@ test("the Container is stopped after four hours", async () => {
 	    .map((l) => l.missing), [["com"]]);
 });
 
+test("what was read is kept if the Container cannot be stopped",
+    async () => {
+	const fake = new Fake();
+	fake.results = report("museum") + report("com") + DONE;
+	await fake.hour();
+	fake.stuck = true;
+	await fake.minute();
+	assert.equal(fake.stops, 1);
+	assert.equal(fake.state!.run, null);
+	assert.equal(fake.state!.zones.com!.read, true);
+	assert.deepEqual(fake.said("the Container did not stop cleanly")
+	    .map((l) => l.why), ["Error: Network connection lost."]);
+
+	// It is left alone for long enough to stop by itself, then told
+	// again. No new run begins until it has stopped.
+	await fake.minute(14);
+	assert.equal(fake.stops, 1);
+	await fake.minute();
+	assert.equal(fake.stops, 2);
+	fake.later(24);
+	await fake.hour();
+	assert.equal(fake.said("checked in").length, 1);
+	fake.stuck = false;
+	await fake.minute();
+	assert.equal(fake.stops, 3);
+	assert.equal(fake.running, false);
+
+	// The last alarm finds nothing to do, and sets no other.
+	await fake.minute(15);
+	assert.equal(fake.stops, 3);
+	assert.equal(fake.alarm, null);
+	await fake.hour();
+	assert.equal(fake.said("checked in").length, 2);
+	assert.equal(fake.said("read a zone").length, 2);
+});
+
 test("a Container that does not answer is asked again", async () => {
 	const fake = new Fake();
 	fake.results = null;
 	await fake.hour();
 	await fake.minute();
 	assert.equal(fake.stops, 0);
-	assert.equal(fake.awake, true);
+	assert.notEqual(fake.alarm, null);
 	fake.results = report("museum") + report("com") + DONE;
 	await fake.minute();
 	assert.equal(fake.said("read a zone").length, 2);

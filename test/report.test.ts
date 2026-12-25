@@ -55,10 +55,10 @@ test("a zone counts as read only if all of it was", () => {
 	const why = (changes: Record<string, string>) =>
 	    unread(parseResults(report("com", changes)).reports[0]!);
 	assert.equal(why({}), null);
-	assert.equal(why({ last_soa: "0" }), null);
+	assert.match(why({ last_soa: "0" })!, /does not end/);
 	assert.match(why({ curl: "22", http: "404" })!, /curl 22, HTTP 404/);
 	assert.match(why({ gzip: "1" })!, /did not unpack/);
 	assert.match(why({ awk: "2" })!, /could not be counted/);
-	assert.match(why({ first_soa: "0" })!, /SOA/);
+	assert.match(why({ first_soa: "0" })!, /does not begin/);
 	assert.match(why({ curl: "" })!, /failed/);
 });
