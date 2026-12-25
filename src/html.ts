@@ -249,7 +249,8 @@ export function front(data: Data): string {
 		return t === undefined ? NONE : `<a class="cell ${
 		    shade(t.tlds, of)}" href="${valuePath(a)}" title="${
 		    many(t.tlds, "TLD")}, first seen on ${inWords(t.first)}">${
-		    share(t.tlds, of)}</a>`;
+		    esc(share(t.tlds, of))}<small>${many(t.tlds, "TLD")
+		    }</small></a>`;
 	};
 	const quantum = data.registries.accepted("algorithms")
 	    .filter((a) => POST_QUANTUM.has(a.value)).map((a) => {

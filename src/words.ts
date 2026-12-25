@@ -73,11 +73,11 @@ export function many(n: number, one: string, more = `${one}s`): string {
 	return `${count(n)} ${n === 1 ? one : more}`;
 }
 
-// A share of the TLDs, as a whole per cent. The rarest pairs matter as much
-// as any, and one never becomes 0%, nor all but one 100%.
+// A share, as a whole per cent. The rarest pairs matter as much as any, and
+// one never becomes 0%, nor all but one 100%.
 export function share(n: number, of: number): string {
 	if (n * 100 < of)
-		return many(n, "TLD");
+		return "<1%";
 	return `${n === of ? 100 : Math.min(99, Math.round(100 * n / of))}%`;
 }
 

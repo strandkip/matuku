@@ -119,9 +119,10 @@ test("the front page has every value the draft accepts, however rare",
 	assert.match(page, /colspan="3">Post-quantum</);
 	const cells = (n: number) => [...rowOf(page,
 	    `class="alg" href="/ds/algorithm/${n}"`)
-	    .matchAll(/<td>.*?>([^<>]+)<\/(?:a|div)><\/td>/gs)].map((m) => m[1]);
-	assert.deepEqual(cells(13), ["100%", "none"]);
-	assert.deepEqual(cells(18), ["50%", "none"]);
+	    .matchAll(/<td><(?:a|div)[^>]*>(.*?)<\/(?:a|div)><\/td>/gs)]
+	    .map((m) => m[1]);
+	assert.deepEqual(cells(13), ["100%<small>2 TLDs</small>", "none"]);
+	assert.deepEqual(cells(18), ["50%<small>1 TLD</small>", "none"]);
 	assert.deepEqual(cells(19), ["none", "none"]);
 	assert.match(page, /18 Eighteen<\/a>: seen in 1 TLD: <a [^>]*>com<\/a> since 27 December 2026\./);
 	assert.match(page, /19 Nineteen<\/a>: not observed yet\./);
@@ -268,7 +269,7 @@ test("zones we transfer have pages, and the root zone is not a TLD",
 	const all = await get("/");
 	assert.match(all, /The share of all 1,435 TLDs in which we have seen[^]*read the zones of 3 of\s+them/);
 	assert.match(rowOf(all, `class="alg" href="/ds/algorithm/13"`),
-	    />3 TLDs<\/a>/);
+	    />&#60;1%<small>3 TLDs<\/small><\/a>/);
 	assert.match(await get("/ds/algorithm/13"),
 	    /Seen in 3 of the 1,435 TLDs, of which we\s+have read 3\./);
 	assert.match(await get("/ds.txt"), /The 3 TLDs whose zones we have read, of\s1,435,/);
@@ -361,7 +362,7 @@ test("other methods and addresses", async () => {
 test("shares and short numbers do not round to nothing or to all", () => {
 	assert.deepEqual([share(1, 1035), share(10, 1035), share(11, 1035),
 	    share(1034, 1035), share(1035, 1035)],
-	    ["1 TLD", "10 TLDs", "1%", "99%", "100%"]);
+	    ["<1%", "<1%", "1%", "99%", "100%"]);
 	assert.deepEqual([1, 999, 1000, 9949, 9950, 48_123, 999_499, 999_500,
 	    2_123_456, 170_991_895].map(rough), ["1", "999", "1.0 k", "9.9 k",
 	    "10 k", "48 k", "999 k", "1.0 M", "2.1 M", "171 M"]);
