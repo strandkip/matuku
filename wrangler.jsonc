@@ -20,8 +20,18 @@
 	// 06:00. One check-in a day; the later hours are for when it fails
 	// (src/run.ts).
 	"triggers": { "crons": ["17 7-23 * * *"] },
-	// The zones to read in the trial run: a small one, then COM.
-	"vars": { "ZONES": "museum com" },
+	// What the pages are made from. database_id is from the dashboard:
+	// docs/setup.md.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "matuku",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Each day's totals, and IANA's registries as received (src/store.ts).
+	"r2_buckets": [ { "binding": "BUCKET", "bucket_name": "matuku" } ],
 	"containers": [
 		{
 			"class_name": "Collector",

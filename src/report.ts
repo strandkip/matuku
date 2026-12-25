@@ -42,17 +42,20 @@ export interface Results {
 	reports: Report[];
 	cpu: string | null;
 	done: boolean;
+	// How many lines the whole reports took up.
+	lines: number;
 }
 
 const NUMBERS = new Set(["curl", "gzip", "awk", "http", "fetched", "seconds",
-    "lines", "bytes", "odd_lines", "odd_ds", "descents", "first_soa",
+    "lines", "bytes", "odd_lines", "odd_ds", "descents", "first_soa", "started",
     "last_soa", "serial", "delegations", "signed"]);
 
 export function parseResults(text: string): Results {
-	const results: Results = { reports: [], cpu: null, done: false };
+	const results: Results = { reports: [], cpu: null, done: false,
+	    lines: 0 };
 	let report: Report | null = null;
 
-	for (const line of text.split("\n")) {
+	for (const [i, line] of text.split("\n").entries()) {
 		const [key = "", ...values] = line.split("\t");
 		const value = values[0] ?? "";
 		if (key === "zone") {
@@ -68,6 +71,7 @@ export function parseResults(text: string): Results {
 			// A report without its end was cut short: leave it.
 			if (value === report.zone)
 				results.reports.push(report);
+			results.lines = i + 1;
 			report = null;
 		} else if (key === "modified") {
 			report.modified = value === "" ? null : value;

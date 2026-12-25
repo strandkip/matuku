@@ -23,17 +23,20 @@
 # zone.awk counts in each. A zone is never written to disk, and no name
 # from one is ever printed.
 #
-# usage: TOKEN=... ZONES='com=https://...' collect
+# usage: TOKEN=... ZONES_0='com@0=https://...' collect
 #
-# TOKEN is CZDS's token, good for 24 hours. ZONES is a list of zones,
-# each NAME=URL, separated by white space, read in that order.
+# TOKEN is CZDS's token, good for 24 hours. ZONES_0, ZONES_1 and so on,
+# up to the first that is not set, are lists of zones, each
+# NAME@WHEN=URL, separated by white space, read in that order, and none
+# before WHEN, in seconds since 1970. There are several because Cloudflare
+# limits the length of each.
 # MATUKU_OUT is the directory for the results, by default /var/matuku;
 # MATUKU_IDLE is how many seconds to wait at the end, by default 900, for
 # the Worker to read them and stop the Container.
 #
-# Each zone's result appears in the directory as NAME.result once it is
-# whole, whether the zone was read or not, and "done" once every zone
-# has been tried. A zone is tried once: CZDS allows one download of
+# Each zone's result is added to the file "results" there once it is
+# whole, whether the zone was read or not, and "done" appears once every
+# zone has been tried. A zone is tried once: CZDS allows one download of
 # each in 24 hours.
 
 set -u
@@ -49,7 +52,14 @@ agent='matuku/0.1 (+https://github.com/strandkip/matuku)'
 # Kept out of the environment of everything started below.
 token=${TOKEN:?}
 unset TOKEN
-zones=${ZONES:?}
+zones=${ZONES_0:?}
+unset ZONES_0
+i=1
+while eval "[ -n \"\${ZONES_$i:-}\" ]"
+do
+  eval "zones=\"\$zones \$ZONES_$i\"; unset ZONES_$i"
+  i=$((i + 1))
+done
 
 case $token in
 *[!A-Za-z0-9._~+/=-]*)
@@ -73,12 +83,14 @@ fetch()
 format='%{stderr}http\t%{http_code}\nfetched\t%{size_download}\n'
 format=$format'seconds\t%{time_total}\nmodified\t%header{last-modified}\n'
 
-rm -f "$out/done"
+rm -f "$out/done" "$out/results"
 
 for item in $zones
 do
-  zone=${item%%=*}
   url=${item#*=}
+  zone=${item%%=*}
+  when=${zone#*@}
+  zone=${zone%%@*}
 
   case $zone in
   ''|*[!a-z0-9-]*)
@@ -86,6 +98,20 @@ do
     continue
     ;;
   esac
+
+  case $when in
+  ''|*[!0-9]*)
+    echo "collect: no time for $zone" >&2
+    continue
+    ;;
+  esac
+
+  started=$(date +%s)
+  if [ "$started" -lt "$when" ]
+  then
+    sleep $((when - started))
+    started=$(date +%s)
+  fi
 
   rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/counts"
   { fetch "$url"; echo "$?" >"$out/curl"; } |
@@ -95,6 +121,7 @@ do
 
   {
     printf 'zone\t%s\n' "$zone"
+    printf 'started\t%s\n' "$started"
     printf 'curl\t%s\n' "$(cat "$out/curl")"
     printf 'gzip\t%s\n' "$(cat "$out/gzip")"
     printf 'awk\t%s\n' "$status"
@@ -102,10 +129,11 @@ do
     cat "$out/counts"
     printf 'end\t%s\n' "$zone"
   } >"$out/result.new"
-  mv "$out/result.new" "$out/$zone.result"
+  cat "$out/result.new" >>"$out/results"
 done
 
-rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/counts"
+rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/counts" \
+    "$out/result.new"
 
 # CPU used by everything above, as "user system", for the trial run.
 times >"$out/times"

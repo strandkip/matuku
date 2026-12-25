@@ -23,6 +23,10 @@ than the evidence shows.
   read whole.
 - `src/run.ts`: what to do each hour and each minute, with the network,
   storage, clock and Container passed in.
+- `src/iana.ts`: IANA's registries, and what the draft would accept and
+  deny by them. `src/xml.ts`, from whekau, reads the XML.
+- `src/store.ts`: D1 and R2. `migrations/`: D1's schema, applied by CI
+  before each deploy.
 - `src/collector.ts`: the Durable Object that gives it the real ones,
   the only file that imports `cloudflare:workers`; the tests do not load
   it. `src/index.ts`: the Worker.
@@ -49,6 +53,20 @@ than the evidence shows.
 - One download of a zone in 24 hours, failed or not. `src/run.ts` saves
   that it is about to start before it starts, so that a crash cannot
   lead to a second.
+- The dashboard exists to show the rules proposed in
+  draft-jabley-regext-allowable-dnssec-parameters (Joe, 25 December 2026):
+  a value is accepted or denied by its section 5.2 exactly, with no
+  classification of our own. IANA's requirement levels are shown beside
+  it as facts. The revision followed is named in `src/iana.ts`; when a
+  new one appears, compare it and change both.
+- Everything the draft would accept is always shown, however rare. The
+  post-quantum algorithms are the most interesting: never fold them away
+  (Joe, 25 December 2026).
+- CZDS's 24 hours are counted from when each download began, which the
+  Container reports, so it waits for a zone that is not due yet. When we
+  cannot tell whether a zone was downloaded, it counts as downloaded.
+- Cloudflare will not start a Container with an environment variable of
+  more than 16,000 octets, so the zones go in several.
 - The credentials stay in the Worker, and the Container gets only the
   token. Neither they nor what CZDS answers may reach a log or an error
   message; the tests check.
@@ -83,7 +101,7 @@ than the evidence shows.
 
 ## Build and test
 
-    make test      # Node.js 22.6 or later, sh and awk
+    make test      # Node.js 22.13 or later, sh and awk
     make lint      # shellcheck
     npm ci && make check    # types and build too; needs Docker
 

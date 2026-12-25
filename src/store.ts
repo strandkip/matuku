@@ -1,0 +1,158 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/*
+ * Where things are kept: D1 has what the pages are made from, and R2 the
+ * same totals, a file for each day, from which D1 could be made again,
+ * and IANA's registries as received.
+ */
+
+import type { Registry, Which } from "./iana.ts";
+import type { Offers } from "./offers.ts";
+import { unread, type Report } from "./report.ts";
+
+export interface Store {
+	// A check-in got this list of zones.
+	offered(day: string, at: number, offers: Offers): Promise<void>;
+	// Zones that were tried. Doing it twice does no harm.
+	readings(day: string, reports: Report[]): Promise<void>;
+	// Write the day's file.
+	finish(day: string): Promise<void>;
+	registry(which: Which, xml: string, parsed: Registry, at: number):
+	    Promise<void>;
+}
+
+export class CloudStore implements Store {
+	db: D1Database;
+	bucket: R2Bucket;
+
+	constructor(db: D1Database, bucket: R2Bucket) {
+		this.db = db;
+		this.bucket = bucket;
+	}
+
+	// Rows go in as one JSON parameter: a row at a time would be a
+	// thousand statements.
+	async offered(day: string, at: number, offers: Offers): Promise<void> {
+		const spans = Object.entries(offers.zones).flatMap(
+		    ([tld, list]) => list.slice(-1)
+			.filter((s) => s.last === day)
+			.map((s) => ({ tld, ...s })));
+		await this.db.batch([
+			this.db.prepare(`
+				INSERT INTO offers (tld, first, last)
+				SELECT value ->> 'tld', value ->> 'from',
+				    value ->> 'last'
+				FROM json_each(?) WHERE true
+				ON CONFLICT DO UPDATE SET last = excluded.last`)
+			    .bind(JSON.stringify(spans)),
+			this.db.prepare(`
+				INSERT INTO days (day, asked_at, offered)
+				VALUES (?, ?, ?)
+				ON CONFLICT DO UPDATE SET
+				    asked_at = excluded.asked_at,
+				    offered = excluded.offered`)
+			    .bind(day, at, spans.length),
+		]);
+	}
+
+	async readings(day: string, reports: Report[]): Promise<void> {
+		if (reports.length === 0)
+			return;
+		const rows = JSON.stringify(reports.map((r) => ({
+			tld: r.zone, why: unread(r), modified: r.modified,
+			...r.numbers })));
+		const pairs = JSON.stringify(reports
+		    .filter((r) => unread(r) === null)
+		    .flatMap((r) => r.pairs.map((p) => ({ tld: r.zone, ...p }))));
+		await this.db.batch([
+			this.db.prepare(`
+				INSERT OR REPLACE INTO readings (tld, day,
+				    started, why, serial, modified, fetched,
+				    bytes, lines, seconds, odd_lines, odd_ds,
+				    delegations, signed)
+				SELECT value ->> 'tld', ?,
+				    (value ->> 'started') * 1000,
+				    value ->> 'why', value ->> 'serial',
+				    value ->> 'modified', value ->> 'fetched',
+				    value ->> 'bytes', value ->> 'lines',
+				    value ->> 'seconds', value ->> 'odd_lines',
+				    value ->> 'odd_ds', value ->> 'delegations',
+				    value ->> 'signed'
+				FROM json_each(?)`).bind(day, rows),
+			this.db.prepare(`
+				INSERT OR REPLACE INTO totals (tld, day,
+				    algorithm, digest_type, delegations)
+				SELECT value ->> 'tld', ?, value ->> 'algorithm',
+				    value ->> 'digestType',
+				    value ->> 'delegations'
+				FROM json_each(?)`).bind(day, pairs),
+			this.db.prepare(`
+				INSERT INTO sightings (tld, algorithm,
+				    digest_type, first, last, delegations)
+				SELECT value ->> 'tld', value ->> 'algorithm',
+				    value ->> 'digestType', ?1, ?1,
+				    value ->> 'delegations'
+				FROM json_each(?2) WHERE true
+				ON CONFLICT DO UPDATE SET last = excluded.last,
+				    delegations = excluded.delegations`)
+			    .bind(day, pairs),
+		]);
+	}
+
+	async finish(day: string): Promise<void> {
+		const all = async (sql: string) =>
+		    (await this.db.prepare(sql).bind(day)
+			.all<Record<string, unknown>>()).results;
+		const offered = await all(`SELECT tld FROM offers
+		    WHERE ? BETWEEN first AND last ORDER BY tld`);
+		const readings = await all(`SELECT * FROM readings
+		    WHERE day = ? ORDER BY tld`);
+		const totals = await all(`SELECT tld, algorithm, digest_type,
+		    delegations FROM totals WHERE day = ?
+		    ORDER BY tld, algorithm, digest_type`);
+		await this.bucket.put(
+		    `totals/${day.slice(0, 4)}/${day}.json`,
+		    JSON.stringify({ day, offered: offered.map((o) => o.tld),
+			readings: readings.map(({ day: _, ...r }) => r),
+			totals }),
+		    { httpMetadata: { contentType: "application/json" } });
+	}
+
+	async registry(which: Which, xml: string, parsed: Registry,
+	    at: number): Promise<void> {
+		const hash = [...new Uint8Array(await crypto.subtle.digest(
+		    "SHA-256", new TextEncoder().encode(xml)))]
+		    .map((b) => b.toString(16).padStart(2, "0")).join("");
+		const object = `iana/${which}/${parsed.updated}-${
+		    hash.slice(0, 16)}.xml`;
+		await this.bucket.put(object, xml,
+		    { httpMetadata: { contentType: "application/xml" } });
+		await this.db.prepare(`
+			INSERT INTO registries (name, sha256, updated,
+			    first_seen, last_seen, object, parsed)
+			VALUES (?, ?, ?, ?4, ?4, ?, ?)
+			ON CONFLICT DO UPDATE SET last_seen = excluded.last_seen,
+			    parsed = excluded.parsed`)
+		    .bind(which, hash, parsed.updated, at, object,
+			JSON.stringify(parsed)).run();
+	}
+}

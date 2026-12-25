@@ -28,10 +28,12 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { hour, minute, type State, type World } from "./run.ts";
+import { CloudStore } from "./store.ts";
 
 export interface Env {
 	COLLECTOR: DurableObjectNamespace<Collector>;
-	ZONES: string;
+	DB: D1Database;
+	BUCKET: R2Bucket;
 	// Secrets, entered in the dashboard: docs/setup.md.
 	CZDS_USERNAME?: string;
 	CZDS_PASSWORD?: string;
@@ -65,11 +67,11 @@ export class Collector extends DurableObject<Env> {
 		return {
 			username: this.env.CZDS_USERNAME,
 			password: this.env.CZDS_PASSWORD,
-			wanted: this.env.ZONES.split(/\s+/).filter((z) => z !== ""),
 			fetch: (url, init) => fetch(url, init),
 			now: () => Date.now(),
 			load: () => storage.get<State>("state"),
 			save: (state) => storage.put("state", state),
+			store: new CloudStore(this.env.DB, this.env.BUCKET),
 			wake: (after) => storage.setAlarm(Date.now() + after),
 			log: (message, details) =>
 			    console.log({ message, ...details }),
@@ -85,9 +87,10 @@ export class Collector extends DurableObject<Env> {
 					await container.setInactivityTimeout(
 					    INACTIVE);
 				},
-				results: async () => {
+				results: async (after) => {
 					const process = await container.exec(
-					    ["/usr/local/libexec/matuku/results"],
+					    ["/usr/local/libexec/matuku/results",
+						String(after)],
 					    { signal: AbortSignal.timeout(30_000) });
 					const output = await process.output();
 					if (output.exitCode !== 0)

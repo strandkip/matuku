@@ -181,13 +181,16 @@ echo 18 >"$SERVE/dropped.zone.exit"
 is "$($sh container/results)" '' 'there are no results before the first'
 
 base=https://czds.example/czds/downloads
+soon=$(($(date +%s) + 2))
 PATH=$top/tests/stubs:$PATH TOKEN=abc.DEF-123 \
-    ZONES="example=$base/example.zone missing=$base/missing.zone
-cut=$base/cut.zone dropped=$base/dropped.zone ../evil=$base/example.zone" \
-    $sh container/collect 2>"$tmp/errors"
+    ZONES_0="example@0=$base/example.zone missing@0=$base/missing.zone" \
+    ZONES_1="cut@0=$base/cut.zone ../evil@0=$base/example.zone
+bad@=$base/example.zone" ZONES_2="dropped@$soon=$base/dropped.zone" \
+    ZONES_4="unread@0=$base/example.zone" $sh container/collect 2>"$tmp/errors"
 is "$?" 0 'collect succeeds'
-is "$(cat "$tmp/errors")" 'collect: a zone name that is not a TLD' \
-    'a zone name that is not a TLD is refused, and nothing else said'
+is "$(cat "$tmp/errors")" 'collect: a zone name that is not a TLD
+collect: no time for bad' \
+    'a zone name that is not a TLD is refused, and one with no time'
 
 $sh container/results >"$tmp/results"
 is "$(tail -n 1 "$tmp/results")" 'done' 'the results end with done'
@@ -207,6 +210,13 @@ result()
 is "$(result example curl) $(result example gzip) $(result example awk) $(
     result example http) $(result example delegations)" '0 0 0 200 4' \
     'a zone read whole says so'
+is "$(expr "$(result example started)" '<=' "$soon") $(
+    expr "$(result dropped started)" '>=' "$soon")" '1 1' \
+    'a zone is not tried before its time'
+whole=$(($(grep -n '^end	missing' "$tmp/results" | cut -d : -f 1)))
+is "$($sh container/results "$whole")" \
+    "$(tail -n +$((whole + 1)) "$tmp/results")" \
+    'results already taken in are left out'
 is "$(result example modified)" 'Fri, 25 Dec 2026 00:10:00 GMT' \
     "the file's date is kept, without its carriage return"
 is "$(result missing curl) $(result missing http)" '22 404' \
@@ -223,12 +233,12 @@ is "$(cat "$SERVE/config")" 'header = "Authorization: Bearer abc.DEF-123"' \
 is "$(grep -c abc.DEF-123 "$SERVE/args"; cat "$SERVE/leaked" 2>/dev/null)" 0 \
     'the token is not in arguments or the environment'
 is "$(ls "$MATUKU_OUT" | tr '\n' ' ')" \
-    'cut.result done dropped.result example.result missing.result ' \
+    'done results ' \
     'nothing else is left behind'
 is "$(cat "$MATUKU_OUT"/* | grep -c 'example\.')" 0 'no name is written'
 
 PATH=$top/tests/stubs:$PATH TOKEN='abc"
-url = "x' ZONES="example=$base/example.zone" \
+url = "x' ZONES_0="example@0=$base/example.zone" \
     $sh container/collect 2>/dev/null
 is "$?" 1 'a token that could change what curl does is refused'
 

@@ -20,10 +20,15 @@
  */
 
 /*
- * A made-up CZDS and a made-up Container, for the tests.
+ * A made-up CZDS, IANA and Container, for the tests, and D1 and R2 in
+ * memory.
  */
 
+import { readdirSync, readFileSync } from "node:fs";
 import { AUTHENTICATE, LINKS } from "../src/czds.ts";
+import { REGISTRIES, type Which } from "../src/iana.ts";
+import type { Offers } from "../src/offers.ts";
+import type { Report } from "../src/report.ts";
 import { hour, minute, type State, type World } from "../src/run.ts";
 
 export const TOKEN = "eyJ.made-up_token";
@@ -39,7 +44,7 @@ export function report(zone: string, changes: Record<string, string> = {}):
     string {
 	const lines = { curl: "0", gzip: "0", awk: "0", http: "200",
 	    fetched: "123", seconds: "1.5",
-	    modified: "Fri, 25 Dec 2026 00:10:00 GMT", lines: "17",
+	    started: "1766733420", modified: "Fri, 25 Dec 2026 00:10:00 GMT", lines: "17",
 	    bytes: "878", odd_lines: "0", odd_ds: "0", descents: "0",
 	    first_soa: "1", last_soa: "1", serial: "2026122500",
 	    delegations: "4", signed: "3", ...changes };
@@ -50,12 +55,20 @@ export function report(zone: string, changes: Record<string, string> = {}):
 
 export const DONE = "cpu\t0m1.500000s 0m0.250000s\ndone\n";
 
+// The smallest registry that src/iana.ts accepts.
+export function iana(which: Which): string {
+	const tag = which === "algorithms" ? "number" : "value";
+	return `<registry><updated>2026-12-03</updated>` +
+	    `<registry id="${REGISTRIES[which].table}"><record>` +
+	    `<${tag}>0-255</${tag}><description>Unassigned</description>` +
+	    `</record></registry></registry>`;
+}
+
 export class Fake {
 	time = Date.parse("2026-12-26T07:17:00Z");
 	offered = ["com", "museum", "org"];
 	username: string | undefined = USERNAME;
 	password: string | undefined = PASSWORD;
-	wanted = ["museum", "com"];
 	// The status CZDS answers each of its addresses with.
 	status: Record<string, number> = {};
 	state: State | undefined;
@@ -68,19 +81,46 @@ export class Fake {
 	// Whether stopping it fails, and leaves it running.
 	stuck = false;
 	results: string | null = "";
+	// What the store was given.
+	offers: { day: string; at: number; offers: Offers }[] = [];
+	readings: { day: string; report: Report }[] = [];
+	finished: string[] = [];
+	registries: Which[] = [];
+	// Whether the store is out of order.
+	broken = false;
+	// Requests to CZDS, and how many to IANA.
 	asked: { url: string; init: RequestInit }[] = [];
+	ianaAsked = 0;
 	logs: { message: string; [key: string]: unknown }[] = [];
 
 	world(): World {
 		return {
 			username: this.username,
 			password: this.password,
-			wanted: this.wanted,
 			fetch: (url, init) => this.answer(url, init),
 			now: () => this.time,
 			load: async () => this.state,
 			save: async (state) => {
 				this.state = structuredClone(state);
+			},
+			store: {
+				offered: async (day, at, offers) => {
+					this.works();
+					this.offers.push({ day, at, offers });
+				},
+				readings: async (day, reports) => {
+					this.works();
+					for (const report of reports)
+						this.readings.push({ day, report });
+				},
+				finish: async (day) => {
+					this.works();
+					this.finished.push(day);
+				},
+				registry: async (which) => {
+					this.works();
+					this.registries.push(which);
+				},
 			},
 			wake: async (after) => {
 				this.alarm = this.time + after;
@@ -94,10 +134,11 @@ export class Fake {
 					this.started.push(env);
 					this.running = true;
 				},
-				results: async () => {
+				results: async (after) => {
 					if (this.results === null)
 						throw new Error("busy");
-					return this.results;
+					return this.results.split("\n").slice(after)
+					    .join("\n");
 				},
 				stop: async () => {
 					this.stops++;
@@ -110,11 +151,23 @@ export class Fake {
 		};
 	}
 
+	works(): void {
+		if (this.broken)
+			throw new Error("the store is broken");
+	}
+
 	async answer(url: string, init: RequestInit): Promise<Response> {
-		this.asked.push({ url, init });
+		const which = (Object.keys(REGISTRIES) as Which[]).find(
+		    (w) => REGISTRIES[w].url === url);
+		if (which === undefined)
+			this.asked.push({ url, init });
+		else
+			this.ianaAsked++;
 		const status = this.status[url] ?? 200;
 		if (status !== 200)
 			return new Response(null, { status });
+		if (which !== undefined)
+			return new Response(iana(which));
 		if (url === AUTHENTICATE)
 			return Response.json({ accessToken: TOKEN,
 			    message: "Authentication Successful" });
@@ -142,5 +195,35 @@ export class Fake {
 
 	said(message: string): { message: string; [key: string]: unknown }[] {
 		return this.logs.filter((l) => l.message === message);
+	}
+}
+
+// D1, as far as the code uses it, on SQLite with the schema of
+// migrations/.
+export async function database(): Promise<{ db: any; d1: D1Database }> {
+	const { DatabaseSync } = await import("node:sqlite");
+	const db = new DatabaseSync(":memory:");
+	for (const f of readdirSync("migrations").sort())
+		db.exec(readFileSync(`migrations/${f}`, "utf8"));
+	const statement = (sql: string, args: any[]): any => ({
+		bind: (...a: any[]) => statement(sql, a),
+		all: async () => ({ results: db.prepare(sql).all(...args) }),
+		first: async () => db.prepare(sql).get(...args) ?? null,
+		run: async () => db.prepare(sql).run(...args),
+	});
+	return { db, d1: {
+		prepare: (sql: string) => statement(sql, []),
+		batch: async (list: any[]) => {
+			for (const s of list)
+				await s.run();
+		},
+	} as unknown as D1Database };
+}
+
+export class MemoryBucket {
+	objects = new Map<string, string>();
+
+	async put(key: string, body: string): Promise<void> {
+		this.objects.set(key, body);
 	}
 }
