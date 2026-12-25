@@ -56,6 +56,24 @@ test("a day's totals are kept, and a zone not read has none", async () => {
 	    [["com", ONE, 8, 2, 1], ["com", ONE, 13, 2, 2]]);
 });
 
+test("a transfer that failed, or was cut short, has no totals", async () => {
+	const { store, rows } = await open();
+	const axfr = (zone: string, changes: Record<string, string>) =>
+	    report(zone, changes).replace(/(curl|gzip)\t0\n/g, "");
+	await store.readings(ONE, reports(axfr("se", { kdig: "0" }) +
+	    axfr("nu", { kdig: "1" }) + axfr("ee", { kdig: "0",
+	    last_soa: "0" }) + report("com")));
+	assert.deepEqual(rows("SELECT tld, why, source FROM readings"), [
+	    ["com", null, "czds"],
+	    ["ee", "the file does not end with the zone's SOA", "axfr"],
+	    ["nu", "the transfer failed: kdig 1", "axfr"],
+	    ["se", null, "axfr"]]);
+	assert.deepEqual(rows("SELECT DISTINCT tld FROM totals"),
+	    [["com"], ["se"]]);
+	assert.deepEqual(rows("SELECT tld, source FROM tlds WHERE tld < 'f'"),
+	    [["com", "czds"], ["ee", "axfr"]]);
+});
+
 test("a zone's report replaces an earlier one for the day", async () => {
 	const { store, rows } = await open();
 	await store.readings(ONE, reports(report("com") + report("org")));

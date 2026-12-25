@@ -237,6 +237,50 @@ test("a proof from a referral shows the DS, and not the rest", async () => {
 	assert.match(page, /<pre>one\.com\. 3600 IN DS 1 13 2 ABCD<\/pre>/i);
 });
 
+test("zones we transfer have pages, and the root zone is not a TLD",
+    async () => {
+	const { get, ask, store } = await make();
+	const axfr = (zone: string) => report(zone, { kdig: "0" })
+	    .replace(/(curl|gzip)\t0\n/g, "");
+	await store.readings("2026-12-27", parseResults(axfr(".") +
+	    axfr("se")).reports);
+	const se = await get("/ds/tld/se");
+	assert.match(se, /We read it by a zone transfer, which <a href="https:[^"]+">the Swedish Internet Foundation<\/a> offers, under CC BY 4\.0\./);
+	assert.doesNotMatch(se, /CZDS has not/);
+	assert.match(await get("/ds/tld/se.txt"),
+	    /We read it by a zone transfer[^]*https:/);
+	assert.equal(JSON.parse(await get("/ds/tld/se.json")).source, "axfr");
+	assert.doesNotMatch(await get("/ds/tld/com"), /zone transfer, which/);
+
+	const root = await get("/ds/root");
+	assert.match(root, /<h1>The root zone<\/h1>/);
+	assert.match(root, /which <a [^>]+>ICANN<\/a> offers\./);
+	assert.equal((await ask("/ds/tld/root")).status, 404);
+	// COM, MUSEUM and SE have been read, and the root zone is no TLD.
+	const front = JSON.parse(await get("/ds.json"));
+	assert.equal(front.tldsRead, 3);
+	assert.equal(front.tlds.some((t: any) => t.tld === "."), false);
+	assert.equal(front.pairs.find((p: any) => p.algorithm === 13).tlds, 3);
+	for (const path of ["/", "/ds/tlds"])
+		assert.match(rowOf(await get(path), "Root zone"),
+		    /href="\/ds\/root"[^]*<i>seen<\/i>/);
+	assert.match(await get("/ds/tlds.txt"), /^\. +2026-12-27 /m);
+
+	await store.proofs([{ ...proof(Date.parse("2026-12-27T08:00:00Z")),
+	    tld: "." }]);
+	assert.match(await get("/ds/root"), /href="\/ds\/root\/proof\/13-2"/);
+	assert.match(await get("/ds/root/proof/13-2"),
+	    /href="\/ds\/root\/proof\/13-2\/latest\.json"/);
+	assert.equal(JSON.parse(await get("/ds/root/proof/13-2/latest.json"))
+	    .tld, ".");
+	assert.match(await get("/ds/root/proof/13-2.txt"), /^The root zone: 13/);
+	assert.equal((await ask("/ds/proof/root/13-2")).status, 404);
+
+	// Were CZDS to offer it one day, it would be read from there.
+	await store.readings("2026-12-28", parseResults(report("se")).reports);
+	assert.doesNotMatch(await get("/ds/tld/se"), /zone transfer, which/);
+});
+
 test("looking up what someone typed", async () => {
 	const { ask } = await make({ empty: true });
 	const to = async (typed: string) => (await ask("/ds/lookup?tld=" +
@@ -315,9 +359,10 @@ test("the newest reading of each TLD is kept, and the old ones make it too",
 	const all = () => JSON.stringify(
 	    db.prepare("SELECT * FROM tlds ORDER BY tld").all());
 	const kept = all();
-	assert.match(kept, /"tld":"com","first_read":"2026-12-26","last_read":"2026-12-27","delegations":4,"signed":3,"last_tried":"2026-12-28","why":"[^"]+"}/);
+	assert.match(kept, /"tld":"com","first_read":"2026-12-26","last_read":"2026-12-27","delegations":4,"signed":3,"last_tried":"2026-12-28","why":"[^"]+","source":"czds"}/);
 	assert.match(kept, /"tld":"org","first_read":"2026-12-28","last_read":"2026-12-28","delegations":4,"signed":3,"last_tried":"2026-12-28","why":null/);
 	db.exec("DROP TABLE tlds");
 	db.exec(readFileSync("migrations/0003_tlds.sql", "utf8"));
+	db.exec("ALTER TABLE tlds ADD COLUMN source TEXT DEFAULT 'czds'");
 	assert.equal(all(), kept);
 });

@@ -18,12 +18,16 @@
 # distribute it for any purpose without restriction. The disclaimer
 # above applies to it too.
 
-# The collector: sh, awk (Debian's is mawk), gzip and curl, and three
+# The collector: sh, awk (Debian's is mawk), gzip, curl and kdig, and three
 # small scripts. The Worker starts it, reads its results and stops it.
 # buildpack-deps is a Docker official image: here, Debian with curl and
-# the CA certificates, so that building this one needs no packages.
+# the CA certificates. kdig, from Knot DNS, does the zone transfers.
 
 FROM buildpack-deps:trixie-curl@sha256:0ef1f7985094f84de459839374fcab108f9d03dd4b324b68bdc6daf7a7905f4c
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends knot-dnsutils \
+ && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --system --no-create-home matuku \
  && install -d -o matuku -g matuku -m 0700 /var/matuku

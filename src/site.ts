@@ -30,8 +30,11 @@ import { load, proofsOf, type Pair, type Value } from "./data.ts";
 import { decodeMessage } from "./dns/wire.ts";
 import { typeName } from "./dns/constants.ts";
 import * as html from "./html.ts";
+import { proofObject } from "./store.ts";
 import { STYLE } from "./style.ts";
 import * as text from "./text.ts";
+import { ROOT } from "./transfers.ts";
+import { zoneName } from "./words.ts";
 
 export interface Site {
 	DB: D1Database;
@@ -61,14 +64,16 @@ const TYPES = { html: "text/html; charset=utf-8",
 type Form = keyof typeof TYPES;
 
 // A TLD as a DNS label in lower case, as CZDS has them.
+// The root zone is at addresses of its own, in case there is ever a TLD called
+// root.
 const TLD = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const ROUTES = {
 	tld: new RegExp(`^/ds/tld/(${TLD})$`),
 	value: /^\/ds\/(algorithm|digest)\/(0|[1-9]\d{0,2})$/,
-	proof: new RegExp(`^/ds/proof/(${TLD})/((?:0|[1-9]\\d{0,2})-` +
-	    "(?:0|[1-9]\\d{0,2}))$"),
-	object: new RegExp(`^/ds/proof/(${TLD})/((?:0|[1-9]\\d{0,2})-` +
-	    "(?:0|[1-9]\\d{0,2}))/(first|latest)\\.json$"),
+	proof: new RegExp(`^/ds/(?:proof/(${TLD})|root/proof)/` +
+	    "((?:0|[1-9]\\d{0,2})-(?:0|[1-9]\\d{0,2}))$"),
+	object: new RegExp(`^/ds/(?:proof/(${TLD})|root/proof)/` +
+	    "((?:0|[1-9]\\d{0,2})-(?:0|[1-9]\\d{0,2}))/(first|latest)\\.json$"),
 };
 
 export async function answer(request: Request, site: Site):
@@ -118,7 +123,7 @@ async function get(url: URL, site: Site): Promise<Response> {
 	const object = ROUTES.object.exec(url.pathname);
 	if (object !== null) {
 		const found = await site.BUCKET.get(
-		    `proofs/${object[1]}/${object[2]}/${object[3]}.json`);
+		    `${proofObject(object[1] ?? ROOT, object[2]!)}/${object[3]}.json`);
 		return found === null ? missing("json") :
 		    reply(await found.text(), "json",
 			{ "X-Robots-Tag": "noindex" });
@@ -149,6 +154,8 @@ async function get(url: URL, site: Site): Promise<Response> {
 		return reply(form === "html" ? html.everyTld(data) :
 		    text.everyTld(data), form);
 	}
+	if (path === "/ds/root")
+		return oneTld(site, ROOT, form);
 	const tld = ROUTES.tld.exec(path);
 	if (tld !== null)
 		return oneTld(site, tld[1]!, form);
@@ -166,7 +173,7 @@ async function get(url: URL, site: Site): Promise<Response> {
 	}
 	const proof = ROUTES.proof.exec(path);
 	if (proof !== null && form !== "json")
-		return oneProof(site, proof[1]!, proof[2]!, form);
+		return oneProof(site, proof[1] ?? ROOT, proof[2]!, form);
 	return missing(form);
 }
 
@@ -180,9 +187,9 @@ async function oneTld(site: Site, name: string, form: Form):
 		return notYet(form);
 	const t = data.tlds[0];
 	if (t === undefined)
-		return missing(form, `.${name}`, `We know nothing of .${name}: ` +
-		    "either CZDS has never offered us its zone, or there is no " +
-		    "such TLD.");
+		return missing(form, zoneName(name), "We know nothing of it: " +
+		    "either CZDS has never offered us its zone, and we have no " +
+		    "other way to read it, or there is no such TLD.");
 	const proofs = await proofsOf(site.DB, name);
 	return reply(form === "html" ? html.oneTld(data, t, proofs) :
 	    form === "txt" ? text.oneTld(data, t, proofs) :
@@ -193,14 +200,14 @@ async function oneProof(site: Site, tld: string, pair: string, form: Form):
     Promise<Response> {
 	const [first, latest, data] = await Promise.all([
 	    ...["first", "latest"].map((which) =>
-		stored(site, `proofs/${tld}/${pair}/${which}.json`)),
+		stored(site, `${proofObject(tld, pair)}/${which}.json`)),
 	    load(site.DB, tld)] as const) as [Stored | null, Stored | null,
 		Awaited<ReturnType<typeof load>>];
 	if (data === null)
 		return notYet(form);
 	if (first === null || latest === null)
 		return missing(form, "No proof",
-		    `There is no proof of that pair in .${tld}.`);
+		    `${zoneName(tld)} has no proof of that pair.`);
 	const [algorithm, digestType] = pair.split("-").map(Number);
 	const p: Pair = { algorithm: algorithm!, digestType: digestType! };
 	if (p.algorithm > 255 || p.digestType > 255)

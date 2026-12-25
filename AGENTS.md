@@ -17,6 +17,8 @@ than the evidence shows.
 - `container/`: the collector. `collect` reads zones one at a time with
   curl, gzip and `zone.awk`, which counts; `results` prints what is
   finished. `Dockerfile` makes the image.
+- `transfers.json`: the zones read by zone transfer, and `src/transfers.ts`,
+  which reads it (decision 0004).
 - `src/czds.ts`: CZDS's token and list of zones.
 - `src/offers.ts`: which zones CZDS has offered, and when.
 - `src/report.ts`: reading what `results` prints, and whether a zone was
@@ -43,7 +45,7 @@ than the evidence shows.
   `src/art.data.ts` from it. It is not under the ISC licence, but
   `LICENCE.artwork`.
 - `test/`: tests of the TypeScript, on plain Node.js. `tests/`: tests of
-  the collector, POSIX sh, TAP, with a stand-in for curl.
+  the collector, POSIX sh, TAP, with a stand-ins for curl and kdig.
 
 ## Rules learnt so far
 
@@ -55,9 +57,21 @@ than the evidence shows.
   Container to `src/proof.ts` in memory. Only the one that proves the pair
   is stored, and none is ever logged, not even in an error's message.
 - Ask a TLD's server for a name's SOA and take the DS from the referral;
-  not every server does well with QTYPE=DS (Joe, 25 December 2026). nic.cz is a
-  real name whose TLD's servers have its zone too, and give no referral.
+  not every server does well with QTYPE=DS (Joe, 25 December 2026).
+  nic.cz is a real name whose TLD's servers have its zone too, and give
+  no referral.
   Proofs made before this have the DS in the answer section.
+- A TSIG key's secret is a Worker secret, and `transfers.json` has only its
+  name (Joe, 25 December 2026). List only zones that their registry says
+  it offers, not servers that merely answer.
+- The root zone is included (Joe, 25 December 2026), as `.`, but it is not
+  a TLD: `load()` in `src/data.ts` keeps it apart, so no count of TLDs has
+  it.
+- In `${x%%"|"*}` the bar has to be quoted: OpenBSD's sh takes a bare one
+  as part of the pattern's syntax.
+- kdig's `-k` file is not BIND's format, but `ALGORITHM:NAME:SECRET`. It
+  exits with 1 if a transfer is refused, fails its TSIG or is cut short
+  (tried with Knot 3.3.4, 25 December 2026).
 - A proof is kept only if it validates here from IANA's trust anchors. An
   algorithm that Workers cannot check gives the verdict "unsupported".
 - Every check-in begins with a new token and the full list of zones,
@@ -83,8 +97,8 @@ than the evidence shows.
 - Cloudflare will not start a Container with an environment variable of
   more than 16,000 octets, so the zones go in several.
 - The credentials stay in the Worker, and the Container gets only the
-  token. Neither they nor what CZDS answers may reach a log or an error
-  message; the tests check.
+  token and the keys for transfers. None of them, nor what CZDS answers,
+  may reach a log or an error message; the tests check.
 - "Not observed", never "not supported". We look only for signs that a
   pair is accepted.
 - The format of CZDS's files comes from older registry agreements: one
@@ -110,8 +124,8 @@ than the evidence shows.
   Strandkip repositories': commit IDs are 64 digits, and older tools,
   such as actions/checkout before v6.0.3, cannot read it.
 - Cloud sessions cannot reach czds.icann.org, nor Debian's package
-  servers from a Docker build. The image needs no packages, so it can be
-  built there. `npx wrangler dev --test-scheduled` runs the whole thing
+  servers from a Docker build, so the image, which needs kdig, can be
+  built only in CI. `npx wrangler dev --test-scheduled` runs the whole thing
   with Docker, given a stand-in for CZDS.
 
 - `tlds` in D1 is worked out from `readings`, and holds the newest one of

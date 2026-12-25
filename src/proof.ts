@@ -75,7 +75,7 @@ export interface Proof {
 	// algorithm that cannot be checked here.
 	verdict: Verdict;
 	// The one with the DS, then the DNSKEY and DS of the TLD, then the
-	// root's DNSKEY.
+	// root's DNSKEY. A proof from the root zone has only the first and last.
 	answers: Received[];
 }
 
@@ -123,6 +123,9 @@ export class Prover {
 		for (let i = 0; i < MAX_NAMES && left.length > 0; i++) {
 			const asked: [string, number][] = left.map(
 			    (w) => [w.names[i]!, SOA]);
+			// The root zone's own keys are the ones that all else needs.
+			if (zone.length === 0)
+				keys ??= await this.trustedRoot();
 			if (keys === null)
 				asked.unshift([tld, DNSKEY_TYPE]);
 			const answers = await this.ask(servers, asked);
@@ -227,11 +230,7 @@ export class Prover {
 	// its DS in the root zone.
 	private async keys(tld: string, dnskey: Received | Error):
 	    Promise<Keys> {
-		this.root ??= this.rootKeys().catch((e) => {
-			this.root = null;
-			throw e;
-		});
-		const root = await this.root;
+		const root = await this.trustedRoot();
 		const zone = lowerName(parseName(tld));
 		const ds = await this.resolve(tld, DS);
 		const above = await this.check(ds, zone, DS, [], root);
@@ -243,6 +242,14 @@ export class Prover {
 		return { keys: own.keys, verdict: worse(root.verdict,
 		    worse(above, own.verdict)),
 		    answers: [dnskey as Received, ds, ...root.answers] };
+	}
+
+	private trustedRoot(): Promise<Keys> {
+		this.root ??= this.rootKeys().catch((e) => {
+			this.root = null;
+			throw e;
+		});
+		return this.root;
 	}
 
 	private async rootKeys(): Promise<Keys> {
@@ -462,7 +469,7 @@ function isBelow(name: string, zone: Name): boolean {
 	try {
 		const n = lowerName(parseName(name));
 		return n.length > zone.length &&
-		    sameName(n.slice(-zone.length), zone);
+		    sameName(n.slice(n.length - zone.length), zone);
 	} catch {
 		return false;
 	}

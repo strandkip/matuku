@@ -25,6 +25,8 @@
  * and digest type have been seen where.
  */
 
+import { ROOT } from "./transfers.ts";
+import type { Source } from "./report.ts";
 import { lookup, type Reason, type Registry, type Which } from "./iana.ts";
 
 // An algorithm or a digest type, by IANA's registry.
@@ -54,8 +56,11 @@ export interface Sighting extends Pair {
 
 export interface Tld {
 	tld: string;
-	firstOffered: string;
-	lastOffered: string;
+	// By CZDS. Null if it never has been.
+	firstOffered: string | null;
+	lastOffered: string | null;
+	// How it was last read, or tried.
+	source: Source;
 	// Null if it has never been read whole.
 	firstRead: string | null;
 	lastRead: string | null;
@@ -112,8 +117,11 @@ export interface Data {
 	registries: Registries;
 	// The last day on which CZDS gave us its list.
 	asked: string | null;
+	// Everything but the root zone, which is not a TLD, and so is counted
+	// with none of them, unless it is the one asked for.
 	tlds: Tld[];
 	sightings: Sighting[];
+	root: { zone: Tld; sightings: Sighting[] } | null;
 }
 
 // What there is about all the TLDs, or about one. Null if IANA's registries
@@ -121,35 +129,47 @@ export interface Data {
 export async function load(db: D1Database, tld?: string):
     Promise<Data | null> {
 	const [only, args] = tld === undefined ? ["", []] :
-	    ["WHERE o.tld = ?", [tld]];
+	    ["WHERE z.tld = ?", [tld]];
 	const [registries, days, tlds, sightings] = await db.batch<any>([
 		// SQLite takes parsed from the row that has the maximum.
 		db.prepare(`SELECT name, parsed, max(last_seen) FROM registries
 		    GROUP BY name`),
 		db.prepare("SELECT max(day) AS asked FROM days"),
 		db.prepare(`
-			SELECT o.tld, min(o.first) AS firstOffered,
+			SELECT z.tld, min(o.first) AS firstOffered,
 			    max(o.last) AS lastOffered,
+			    coalesce(t.source, 'czds') AS source,
 			    t.first_read AS firstRead, t.last_read AS lastRead,
 			    t.delegations, t.signed,
 			    t.last_tried AS lastTried, t.why
-			FROM offers AS o LEFT JOIN tlds AS t ON t.tld = o.tld
-			${only} GROUP BY o.tld ORDER BY o.tld`).bind(...args),
+			FROM (SELECT tld FROM offers UNION SELECT tld FROM tlds)
+			    AS z
+			LEFT JOIN offers AS o ON o.tld = z.tld
+			LEFT JOIN tlds AS t ON t.tld = z.tld
+			${only} GROUP BY z.tld ORDER BY z.tld`).bind(...args),
 		db.prepare(`
 			SELECT tld, algorithm, digest_type AS digestType, first,
 			    last, delegations
-			FROM sightings AS o ${only}
+			FROM sightings AS z ${only}
 			ORDER BY tld, algorithm, digest_type`).bind(...args),
 	]);
 	const parsed = Object.fromEntries(registries!.results.map(
 	    (r) => [r.name, r.parsed]));
 	if (!parsed.algorithms || !parsed.digests)
 		return null;
+	const zones: Tld[] = tlds!.results;
+	const seen: Sighting[] = sightings!.results;
+	const root = tld === undefined ? zones.find((t) => t.tld === ROOT) :
+	    undefined;
+	const counted = <T extends { tld: string }>(list: T[]): T[] =>
+	    root === undefined ? list : list.filter((x) => x.tld !== ROOT);
 	return {
 		registries: new Registries(JSON.parse(parsed.algorithms),
 		    JSON.parse(parsed.digests)),
 		asked: days!.results[0]?.asked ?? null,
-		tlds: tlds!.results, sightings: sightings!.results,
+		tlds: counted(zones), sightings: counted(seen),
+		root: root === undefined ? null : { zone: root,
+		    sightings: seen.filter((s) => s.tld === ROOT) },
 	};
 }
 

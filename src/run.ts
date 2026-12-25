@@ -28,7 +28,8 @@
  * Each day begins with IANA's registries, and then a check-in: a new
  * token, and the list of the zones CZDS offers us. Nothing is downloaded
  * without one. Then the Container reads every zone offered, one at a
- * time and once a day, and what it counted is stored as it goes.
+ * time and once a day, and then those that src/transfers.ts lists, and
+ * what it counted is stored as it goes.
  */
 
 import { authenticate, CzdsError, offered, USER_AGENT, type Fetch } from
@@ -39,6 +40,7 @@ import { proveAll } from "./proof.ts";
 import { parseResults, unread } from "./report.ts";
 import type { Transport } from "./dns/query.ts";
 import type { Store } from "./store.ts";
+import { TRANSFERS, variable, type Transfer } from "./transfers.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -91,6 +93,10 @@ export const NEW_STATE: State = {
 export interface World {
 	username: string | undefined;
 	password: string | undefined;
+	// A secret by its name, for the keys of zone transfers.
+	secret(name: string): string | undefined;
+	// The zones to transfer, but for the tests.
+	transfers?: Transfer[];
 	fetch: Fetch;
 	now(): number;
 	load(): Promise<State | undefined>;
@@ -185,10 +191,17 @@ export async function hour(world: World): Promise<void> {
 	// On the first day every zone has just arrived, which is no news.
 	world.log("checked in", { offered: links.size,
 	    ...(first ? {} : change) });
-	if (links.size > 0)
-		state.run = { day, started: now,
-		    zones: [...links.keys()], reported: [], read: 0,
-		    lines: 0 };
+
+	// CZDS comes first, if it has a zone that can be transferred too.
+	const transfers = variable((world.transfers ?? TRANSFERS)
+	    .filter((t) => !links.has(t.zone)), world.secret);
+	if (transfers.waiting.length > 0)
+		world.log("some transfers wait for their secrets",
+		    { secrets: transfers.waiting });
+	const zones = [...links.keys(), ...transfers.zones];
+	if (zones.length > 0)
+		state.run = { day, started: now, zones,
+		    reported: [], read: 0, lines: 0 };
 
 	// Saved before the Container starts: were it the other way about, a
 	// failure between the two could download a zone twice in a day.
@@ -196,8 +209,9 @@ export async function hour(world: World): Promise<void> {
 	if (state.run === null)
 		return;
 	await world.wake(MINUTE);
-	await world.container.start({ TOKEN: token, ...variables(links) });
-	world.log("started the Container", { zones: links.size });
+	await world.container.start({ TOKEN: token, ...variables(links),
+	    ...(transfers.value === "" ? {} : { TRANSFERS: transfers.value }) });
+	world.log("started the Container", { zones: zones.length });
 }
 
 // Fetch IANA's registries. If that fails, the next hour tries again, and

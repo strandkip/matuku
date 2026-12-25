@@ -27,8 +27,8 @@ import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
 import { atTime, count, DRAFT, fromWhom, inWords, kindOf, levels, LICENCE,
-    many, METHOD, pairName, readTlds, SITE, tally, why, zoneState } from
-    "./words.ts";
+    many, METHOD, offerOf, offerWords, pairName, proofPath, readTlds, SITE,
+    tally, why, zoneName, zonePath, zoneState } from "./words.ts";
 
 // Columns lined up, the first to the left and the others too, with no
 // blanks at the ends of lines.
@@ -86,11 +86,12 @@ export function everyTld(data: Data): string {
 	const list = (s: number[]) => [...new Set(s)].sort((a, b) => a - b)
 	    .join(",") || "-";
 	const seen = new Map<string, Sighting[]>();
-	for (const s of data.sightings)
+	for (const s of [...data.root?.sightings ?? [], ...data.sightings])
 		seen.set(s.tld, [...seen.get(s.tld) ?? [], s]);
-	return `All TLDs that CZDS has offered us\n\n` + table([["TLD",
+	return `All TLDs whose zones we have been offered\n\n` + table([["TLD",
 	    "LAST READ", "DELEGATIONS", "SIGNED", "ALGORITHMS", "DIGEST TYPES"],
-	    ...data.tlds.map((t) => {
+	    ...[...data.root === null ? [] : [data.root.zone],
+		...data.tlds].map((t) => {
 		const s = seen.get(t.tld) ?? [];
 		return [t.tld, t.lastRead ?? "never",
 		    String(t.delegations ?? "-"), String(t.signed ?? "-"),
@@ -101,8 +102,10 @@ export function everyTld(data: Data): string {
 
 export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	const proved = new Map(proofs.map((p) => [key(p), p]));
-	return `.${t.tld}\n${SITE}/ds/tld/${t.tld}\n\n` +
+	const offer = offerOf(t);
+	return `${zoneName(t.tld)}\n${SITE}${zonePath(t.tld)}\n\n` +
 	    wrap(zoneState(t, data.asked).join(" ")) + "\n" +
+	    (offer === null ? "" : `${wrap(offerWords(offer))}${offer.offered}\n\n`) +
 	    (data.sightings.length === 0 ? "Nothing observed.\n" :
 	    table([["ALG", "NAME", "DIGEST", "NAME", "DELEGATIONS", "FIRST",
 		"LAST", "PROOF", "DRAFT"], ...data.sightings.map((s) => {
@@ -111,7 +114,7 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 		    p === undefined ? "-" :
 		    new Date(p.lastAt).toISOString().slice(0, 10),
 		    verdict(data, s)];
-	    })])) + `\nProofs: ${SITE}/ds/proof/${t.tld}/ALG-DIGEST.txt\n` +
+	    })])) + `\nProofs: ${SITE}${proofPath(t.tld, "ALG-DIGEST")}.txt\n` +
 	    TERMS_LINE;
 }
 
@@ -136,11 +139,11 @@ export function proof(data: Data, tld: string, p: Pair, first: Stored,
 	const shown = (s: Stored, title: string) => `${title}: ${atTime(s.at)}\n` +
 	    `From: ${fromWhom(s.server)}\nVerdict: ${s.verdict}\n\n` +
 	    `${s.records.join("\n")}\n\n`;
-	return `.${tld}: ${pairName(registries.value("algorithms", p.algorithm),
+	return `${zoneName(tld)}: ${pairName(registries.value("algorithms", p.algorithm),
 	    registries.value("digests", p.digestType))}\n\n${
 	    wrap(latest.notice)}\n${shown(latest, "Latest proof")}${
 	    first.at === latest.at ? "" : shown(first, "First proof")
-	    }Every answer: ${SITE}/ds/proof/${tld}/${key(p)}/latest.json\n`;
+	    }Every answer: ${SITE}${proofPath(tld, key(p))}/latest.json\n`;
 }
 
 export function method(): string {
@@ -174,14 +177,15 @@ export function frontJson(data: Data): unknown {
 	    pairs: [...tally(data.sightings).values()].map((p) => ({ ...p,
 		draft: registries.denies(p).length === 0 ? "accept" : "deny" })),
 	    tlds: data.tlds.map((t) => ({ tld: t.tld, lastRead: t.lastRead,
-		lastOffered: t.lastOffered, delegations: t.delegations,
+		source: t.source, lastOffered: t.lastOffered,
+		delegations: t.delegations,
 		signed: t.signed })) };
 }
 
 export function oneTldJson(data: Data, t: Tld, proofs: ProofRow[]): unknown {
 	const proved = new Map(proofs.map((p) => [key(p), p]));
 	const iso = (ms: number) => new Date(ms).toISOString();
-	return { ...about, ...t, pairs: data.sightings.map((s) => {
+	return { ...about, ...t, offer: offerOf(t), pairs: data.sightings.map((s) => {
 		const { tld: _, ...rest } = s;
 		const p = proved.get(key(s));
 		return { ...rest,
@@ -189,7 +193,7 @@ export function oneTldJson(data: Data, t: Tld, proofs: ProofRow[]): unknown {
 			"deny",
 		    proof: p === undefined ? null : { first: iso(p.firstAt),
 			latest: iso(p.lastAt), verdict: p.lastVerdict,
-			url: `${SITE}/ds/proof/${t.tld}/${key(s)}/latest.json` } };
+			url: `${SITE}${proofPath(t.tld, key(s))}/latest.json` } };
 	}) };
 }
 

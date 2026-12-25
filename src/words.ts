@@ -25,6 +25,7 @@
  */
 
 import { RESOLVER } from "./proof.ts";
+import { ROOT, TRANSFERS, type Transfer } from "./transfers.ts";
 import type { Data, Pair, Sighting, Tld, Value } from "./data.ts";
 import type { Reason } from "./iana.ts";
 
@@ -117,11 +118,29 @@ export function zoneState(t: Tld, asked: string | null): string[] {
 		said.push(`Zone last read on ${inWords(t.lastRead)}.`);
 	if (t.lastTried !== null && t.why !== null)
 		said.push(`On ${inWords(t.lastTried)} it could not be read.`);
-	if (asked !== null && t.lastOffered < asked)
+	if (asked !== null && t.source === "czds" && t.lastOffered !== null &&
+	    t.lastOffered < asked)
 		said.push("CZDS has not offered it to us since " +
 		    `${inWords(t.lastOffered)}.`);
 	return said;
 }
+
+// The registry's offer of a zone that we read by transfer, whose licence may
+// want it to be credited.
+export const offerOf = (t: Tld): Transfer | null => t.source !== "axfr" ?
+    null : TRANSFERS.find((x) => x.zone === t.tld) ?? null;
+
+export const offerWords = (x: Transfer): string =>
+    "We read it by a zone transfer, which " + x.by + " offers" +
+    (x.licence === undefined ? "" : `, under ${x.licence}`) + ".";
+
+// What to call a zone, and where its page and its proofs are.
+export const zoneName = (tld: string): string =>
+    tld === ROOT ? "The root zone" : `.${tld}`;
+export const zonePath = (tld: string): string =>
+    tld === ROOT ? "/ds/root" : `/ds/tld/${tld}`;
+export const proofPath = (tld: string, pair: string): string =>
+    tld === ROOT ? `/ds/root/proof/${pair}` : `/ds/proof/${tld}/${pair}`;
 
 // Whether a pair was in the zone when it was last read.
 export const isCurrent = (s: Sighting, t: Tld): boolean =>
@@ -198,7 +217,9 @@ export const SOURCES: Passage = ["Where the data comes from",
     "subsequently look up in the DNS for the proof. Our access to zone data " +
     "through CZDS comes and goes over time. A TLD whose zone we have never " +
     "read shows as \u201cno zone data\u201d. Most country-code TLDs are " +
-    "not in CZDS."];
+    "not in CZDS. Some registries offer their zones by zone transfer, and we " +
+    "read those once a day too: each one\u2019s page says so. The root zone is " +
+    "one of them, but it is not counted as a TLD."];
 
 export const PROOFS: Passage = ["What a proof is",
     "For each (algorithm, digest type) pair seen in a TLD, we ask one of " +

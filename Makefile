@@ -48,7 +48,7 @@ art:
 
 lint:
 	shellcheck -S warning container/collect container/results \
-	    tests/run-tests.sh tests/stubs/curl
+	    tests/run-tests.sh tests/stubs/curl tests/stubs/kdig
 
 # Bundles the Worker and builds the Container's image as a deploy would,
 # without deploying them.

@@ -34,6 +34,19 @@ Then **Deploy**. They go nowhere else: not into GitHub, nor into a chat.
 Secrets added in the dashboard survive wrangler's deploys. If the
 password changes, change it here too.
 
+### Keys for zone transfers
+
+Some registries want a TSIG key for a zone transfer. `transfers.json` has
+each key's name and algorithm, and the name of the Worker secret that
+holds the rest. Add each as a **Secret**, as above. The value is the key's
+secret alone, in base64, without quotation marks:
+
+- `TSIG_CH` and `TSIG_LI`: Switch publishes both, in the `secret` lines of
+  the two key files at https://portal.switch.ch/pub/open-data/.
+
+Until a secret is there, its zone is left out, and the log says `some
+transfers wait for their secrets`.
+
 ## 3. The bucket and the database
 
 In https://dash.cloudflare.com, under **Storage & databases**:

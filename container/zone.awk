@@ -22,9 +22,10 @@
 # use each pair of algorithm and digest type.
 #
 # usage: awk -v zone=com -f zone.awk <com.zone
+# The root zone is zone=.
 #
-# The input is one record a line with every field present, as CZDS
-# files are: owner, TTL, class, type, RDATA. All the records of one
+# The input is one record a line with every field present, as in CZDS's
+# files and as kdig prints: owner, TTL, class, type, RDATA. All the records of one
 # owner and type come together. The output is lines of
 # "key<TAB>value"; "pair<TAB>algorithm<TAB>digest type<TAB>count"; and
 # "names<TAB>algorithm<TAB>digest type", then up to eight names with that
@@ -46,7 +47,7 @@ function isoctet(s)
 }
 
 BEGIN {
-	apex = zone "."
+	apex = zone == "." ? "." : zone "."
 }
 
 {

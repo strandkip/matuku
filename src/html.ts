@@ -27,10 +27,12 @@
 import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
+import { ROOT } from "./transfers.ts";
 import { atTime, count, DRAFT, DRAFT_NAME, fromWhom, inWords, isCurrent,
-    levels, LICENCE, many, METHOD, pairName, POST_QUANTUM, PROOFS, readTlds,
+    levels, LICENCE, many, METHOD, offerOf, offerWords, pairName, POST_QUANTUM,
+    proofPath, PROOFS, readTlds,
     rough, RULES, SEEN, seenIn, share, SOURCE, SOURCES, tally, TERMS, why,
-    zoneState, type Passage } from "./words.ts";
+    zoneName, zonePath, zoneState, type Passage } from "./words.ts";
 
 export function esc(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -113,7 +115,7 @@ const linked = (text: string): string => esc(text).replace(DRAFT_NAME,
 const valuePath = (v: Value): string =>
     `/ds/${v.which === "algorithms" ? "algorithm" : "digest"}/${v.value}`;
 const tldLink = (tld: string): string =>
-    `<a href="/ds/tld/${esc(tld)}">${esc(tld)}</a>`;
+    `<a href="${esc(zonePath(tld))}">${esc(tld === ROOT ? "Root zone" : tld)}</a>`;
 
 // IANA's levels for a value, with a MUST NOT made plain.
 const levelWords = (v: Value): string => levels(v).map(([what, level]) =>
@@ -163,7 +165,7 @@ const NO_DOT = "<b>not observed</b>";
 const DASH = `<span class="dash" role="img" aria-label="not observed"></span>`;
 const GAP = `<span class="gap" role="img" aria-label="no zone data"></span>`;
 
-// A row for each TLD, with a dot for each value seen in it.
+// A row for the root zone, and one for each TLD, with a dot for each value seen in it.
 function dots(data: Data, tlds: Tld[]): string {
 	const algorithms = data.registries.accepted("algorithms");
 	const digests = data.registries.accepted("digests");
@@ -175,7 +177,7 @@ function dots(data: Data, tlds: Tld[]): string {
 	    ...digests.map((v) => [v, "d"] as [Value, string])];
 	const seen = new Map<string, Set<string>>();
 	const denied = new Map<string, number>();
-	for (const s of data.sightings) {
+	for (const s of [...data.root?.sightings ?? [], ...data.sightings]) {
 		let set = seen.get(s.tld);
 		if (set === undefined)
 			seen.set(s.tld, set = new Set());
@@ -186,7 +188,8 @@ function dots(data: Data, tlds: Tld[]): string {
 	}
 	const head = columns.map(([v]) => `<th scope="col" title="${esc(v.name)}">${
 	    v.which === "digests" ? esc(short(v)) : v.value}</th>`).join("");
-	const rows = tlds.map((t) => {
+	const root = data.root === null ? [] : [data.root.zone];
+	const rows = [...root, ...tlds].map((t) => {
 		const set = seen.get(t.tld);
 		const empty = t.lastRead === null && set === undefined;
 		return `<tr><th scope="row">${tldLink(t.tld)}</th>${columns.map(
@@ -297,7 +300,7 @@ ${[SEEN, RULES, SOURCES, TERMS].map(fold).join("\n")}
 export function everyTld(data: Data): string {
 	return page({ title: "All TLDs on tldparams", path: "/ds/tlds", json: false,
 	    body: `<div class="title"><h1 class="small">All TLDs</h1>
-<p>${many(data.tlds.length, "TLD")} that CZDS has offered us, ${
+<p>${many(data.tlds.length, "TLD")} whose zones we have been offered, ${
 	    count(readTlds(data))} of them read.</p></div>
 <section>
 ${dots(data, data.tlds)}
@@ -317,10 +320,11 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 		    `Seen<small>${rough(s.delegations)}</small>` :
 		    `Seen<small class="full">until ${inWords(s.last)}</small>`;
 		return `<a class="cell ${isCurrent(s, t) ? "s6" : "old"}" href="${
-		    proved.has(k) ? `/ds/proof/${esc(t.tld)}/${k}` : `#p${k}`
+		    proved.has(k) ? esc(proofPath(t.tld, k)) : `#p${k}`
 		    }" title="${many(s.delegations, "delegation")} on ${
 		    inWords(s.last)}">${inside}</a>`;
 	};
+	const offer = offerOf(t);
 	const distinct = (f: (s: Sighting) => number) =>
 	    new Set(data.sightings.map(f)).size;
 	const evidence = data.sightings.map((s) => {
@@ -331,18 +335,20 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 		    inWords(s.first)}</td><td>${inWords(s.last)
 		    }</td><td class="num">${count(s.delegations)}</td><td>${
 		    p === undefined ? "No proof yet" :
-		    `<a href="/ds/proof/${esc(t.tld)}/${key(s)}">Proof</a> of ${
+		    `<a href="${esc(proofPath(t.tld, key(s)))}">Proof</a> of ${
 			inWords(new Date(p.lastAt).toISOString().slice(0, 10))
 			}${p.lastVerdict === "valid" ? "" : ", unsupported"}`
 		    }</td></tr>`;
 	}).join("\n");
-	return page({ title: `.${t.tld} on tldparams`, path: `/ds/tld/${t.tld}`,
-	    body: `<div class="title"><h1>.${esc(t.tld)}</h1>
+	return page({ title: `${zoneName(t.tld)} on tldparams`, path: zonePath(t.tld),
+	    body: `<div class="title"><h1>${esc(zoneName(t.tld))}</h1>
 <p>${data.sightings.length === 0 ? "" : `${many(distinct((s) => s.algorithm),
 	    "algorithm")} and ${many(distinct((s) => s.digestType),
 	    "digest type")} seen. `}${zoneState(t, data.asked).join(" ")}${
 	    t.delegations === null ? "" : ` It had ${many(t.delegations,
-	    "delegation")}, ${count(t.signed ?? 0)} of them signed.`}</p></div>
+	    "delegation")}, ${count(t.signed ?? 0)} of them signed.`}</p>${offer === null ? "" : `
+<p>${esc(offerWords(offer)).replace(esc(offer.by),
+	    `<a href="${esc(offer.offered)}">${esc(offer.by)}</a>`)}</p>`}</div>
 <section>
 ${t.lastRead === null ? "" : `<p class="sub">Numbers are delegations with
 each pair when the zone was last read. Follow one to its proof.</p>`}
@@ -413,7 +419,7 @@ export function proof(data: Data, tld: string, p: Pair, first: Stored,
 	const { registries } = data;
 	const name = pairName(registries.value("algorithms", p.algorithm),
 	    registries.value("digests", p.digestType));
-	const path = `/ds/proof/${tld}/${key(p)}`;
+	const path = proofPath(tld, key(p));
 	const shown = (s: Stored, title: string, which: string) => `<section>
 <div class="pair"><h2>${title}: ${atTime(s.at)}</h2><a
   href="${path}/${which}.json">Every answer, as received</a></div>
@@ -424,7 +430,7 @@ check, so we do not know that the answer is valid.`}</p>
 <pre>${esc(s.records.join("\n"))}</pre>
 </section>`;
 	const same = first.at === latest.at;
-	return page({ title: `.${tld}: ${name}, on tldparams`, path, names: true,
+	return page({ title: `${zoneName(tld)}: ${name}, on tldparams`, path, names: true,
 	    json: false, body: `<div class="title"><h1 class="small">${
 	    tldLink(tld)}: ${esc(name)}</h1></div>
 <p class="notice">${esc(latest.notice)}</p>
