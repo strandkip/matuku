@@ -179,35 +179,41 @@ export const SEEN: Passage = ["What \u201cseen\u201d means",
     "A delegation in the TLD\u2019s zone had a DS record with that " +
     "algorithm and digest type, on at least one day that we read it. That " +
     "shows that the registry publishes it, not that it would accept a new " +
-    "one today. \u201cNot observed\u201d never means \u201cnot " +
+    "one today. \u201cNot observed\u201d does not mean \u201cnot " +
     "supported\u201d."];
 
 export const RULES: Passage = ["What the draft would accept and deny",
     `By section 5.2 of ${DRAFT_NAME}, a registry should accept an ` +
-    "algorithm if IANA marks it for zone signing and does not say that it " +
-    "MUST NOT be used for validation; and a digest type if IANA gives it a " +
-    "requirement level for both delegation and validation, and neither is " +
-    "MUST NOT. Everything else should be denied. The rules are applied to " +
-    "IANA\u2019s registries as they were when last fetched, once a day, so " +
-    "the tables change when IANA\u2019s do."];
+    "algorithm if the IANA registry shows it to be allowed for zone signing " +
+    "and does not say that it MUST NOT be used for validation. A registry " +
+    "should accept a digest type if IANA gives it a requirement level for " +
+    "both delegation and validation, and neither is MUST NOT. Records in " +
+    "the IANA registries are refreshed when zone data is retrieved, so what " +
+    "we show should be current guidance."];
 
 export const SOURCES: Passage = ["Where the data comes from",
     "Once a day we read each zone that ICANN\u2019s Centralized Zone Data " +
-    "Service (CZDS) offers us, keep the totals, and learn where to look. " +
-    "Then we ask the DNS for the proof. TLDs join and leave CZDS, and a " +
-    "TLD whose zone we have never read shows as \u201cno zone data\u201d. " +
-    "Most country-code TLDs are not in CZDS."];
+    "Service (CZDS) offers us, keep the totals, and extract an example " +
+    "domain name for each (algorithm, digest type, TLD) that we " +
+    "subsequently look up in the DNS for the proof. Our access to zone data " +
+    "through CZDS comes and goes over time. A TLD whose zone we have never " +
+    "read shows as \u201cno zone data\u201d. Most country-code TLDs are " +
+    "not in CZDS."];
 
 export const PROOFS: Passage = ["What a proof is",
-    "For each pair seen in a TLD, we ask the TLD\u2019s own servers for the " +
-    "DS records of one domain name that has it, and validate the answer " +
-    "from the root zone\u2019s keys. A Worker at Cloudflare cannot reach " +
-    "some servers, and then we ask a public resolver, and the proof says " +
-    "so. We keep the first proof and the latest, each with every answer " +
-    "needed to validate it again, so nobody has to trust us or CZDS. A " +
-    "pair has no proof if the DS had gone by the time we asked, or if no " +
-    "answer validated. \u201cUnsupported\u201d means that a signature on " +
-    "the way has an algorithm that we cannot check."];
+    "For each (algorithm, digest type) pair seen in a TLD, we ask one of " +
+    "the TLD\u2019s own servers for the SOA record of one domain name that " +
+    "has it, as a resolver might. The server answers with a referral, which " +
+    "has the signed DS records, and we validate those from the root " +
+    "zone\u2019s keys. A server that also has the domain\u2019s own zone " +
+    "gives no referral, so we ask it for the DS records. A Worker at " +
+    "Cloudflare cannot reach some servers, and then we ask a public resolver " +
+    "for the DS records, and the proof says so. We keep the first proof and " +
+    "the latest, each with every answer needed to validate it again, so " +
+    "nobody has to trust us or CZDS. A pair has no proof if the DS had gone " +
+    "by the time we asked, or if no answer validated. " +
+    "\u201cUnsupported\u201d means that a signature on the way has an " +
+    "algorithm that we cannot check."];
 
 export const TERMS: Passage = ["Terms",
     "Visualisations, analysis and totals are under CC BY 4.0: credit " +
