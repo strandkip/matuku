@@ -98,6 +98,11 @@ export class CloudStore implements Store {
 				    value ->> 'odd_ds', value ->> 'delegations',
 				    value ->> 'signed'
 				FROM json_each(?)`).bind(day, rows),
+			// So that what is stored is the last report, whole.
+			this.db.prepare(`
+				DELETE FROM totals WHERE day = ? AND tld IN
+				    (SELECT value ->> 'tld' FROM json_each(?))`)
+			    .bind(day, rows),
 			this.db.prepare(`
 				INSERT OR REPLACE INTO totals (tld, day,
 				    algorithm, digest_type, delegations)
