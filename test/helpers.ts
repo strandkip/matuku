@@ -59,7 +59,8 @@ export class Fake {
 	// The status CZDS answers each of its addresses with.
 	status: Record<string, number> = {};
 	state: State | undefined;
-	awake = false;
+	// When the alarm goes off, if it is set.
+	alarm: number | null = null;
 	// The environment of each Container started, and what it says.
 	started: Record<string, string>[] = [];
 	running = false;
@@ -81,7 +82,9 @@ export class Fake {
 			save: async (state) => {
 				this.state = structuredClone(state);
 			},
-			wake: async () => { this.awake = true; },
+			wake: async (after) => {
+				this.alarm = this.time + after;
+			},
 			log: (message, details) => {
 				this.logs.push({ message, ...details });
 			},
@@ -124,11 +127,11 @@ export class Fake {
 		await hour(this.world());
 	}
 
-	// A minute goes by, and the alarm, if set, goes off.
-	async minute(): Promise<void> {
-		this.time += 60_000;
-		if (this.awake) {
-			this.awake = false;
+	// Some minutes go by, and the alarm goes off if it is time.
+	async minute(minutes = 1): Promise<void> {
+		this.time += minutes * 60_000;
+		if (this.alarm !== null && this.alarm <= this.time) {
+			this.alarm = null;
 			await minute(this.world());
 		}
 	}

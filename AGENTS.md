@@ -66,7 +66,9 @@ than the evidence shows.
   private-use ones among them, and digest types 1, 2, 3, 4 and 6: 51
   pairs. Pages cannot assume a short list of either.
 - Stopping the Container can fail with "Network connection lost." (seen
-  30 seconds after the trial finished). Save first, then stop it.
+  30 seconds after the trial finished). Save first, then stop it. If it
+  will not stop, leave it alone for longer than its inactivity timeout:
+  an alarm each minute would keep it alive.
 - The tests run under plain Node.js with type stripping: erasable
   TypeScript only (no enums, namespaces or parameter properties), and
   imports name the `.ts` file. No runtime dependencies; development ones

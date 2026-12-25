@@ -38,6 +38,7 @@ export interface Env {
 }
 
 // The Container stops this long after the last alarm, if alarms stop.
+// Keep it shorter than AFTER_STOP in src/run.ts.
 const INACTIVE = 10 * 60_000;
 
 export class Collector extends DurableObject<Env> {
@@ -69,7 +70,7 @@ export class Collector extends DurableObject<Env> {
 			now: () => Date.now(),
 			load: () => storage.get<State>("state"),
 			save: (state) => storage.put("state", state),
-			wake: () => storage.setAlarm(Date.now() + 60_000),
+			wake: (after) => storage.setAlarm(Date.now() + after),
 			log: (message, details) =>
 			    console.log({ message, ...details }),
 			container: {
