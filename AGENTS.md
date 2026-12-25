@@ -65,6 +65,7 @@ than the evidence shows.
   classification of our own. IANA's requirement levels are shown beside
   it as facts. The revision followed is named in `src/iana.ts`; when a
   new one appears, compare it and change both.
+- The front page explains the gull (Joe, 25 December 2026).
 - Everything the draft would accept is always shown, however rare. The
   post-quantum algorithms are the most interesting: never fold them away
   (Joe, 25 December 2026).

@@ -218,3 +218,30 @@ test("the first proof and the latest are kept, and no other name",
 	assert.deepEqual(logs[0], ["no proof",
 	    { zone: "example", pairs: ["7/1"] }]);
 });
+
+test("a name in an error is not logged", async () => {
+	const { t, anchors } = await make();
+	const logs: any[] = [];
+	const store = { proven: async () => new Map([["example",
+	    new Map([["8/2", "one.example"]])]]),
+	    proofs: async () => { throw new Error(
+		"cannot keep One.example., nor two.example"); } };
+	await proveAll(t, store as any, [asReport("example",
+	    [want(8, 2, "TWO.example.")])], (_, d) => logs.push(d), anchors);
+	assert.deepEqual(logs, [{ zone: "example", why:
+	    "error: cannot keep (a name)., nor (a name)" }]);
+});
+
+test("TLDs with a pair never proved go first", async () => {
+	const { t, anchors } = await make();
+	const zones: string[] = [];
+	const store = { proven: async () => new Map([
+	    ["old", new Map([["8/2", "a.old"]])],
+	    ["part", new Map([["8/2", "a.part"]])]]), proofs: async () => {} };
+	await proveAll(t, store as any, [asReport("old", [want(8, 2, "a.old")]),
+	    asReport("part", [want(8, 2, "a.part"), want(13, 2, "b.part")]),
+	    asReport("new", [want(8, 2, "a.new")])],
+	    (_, d) => zones.push(d!.zone as string), anchors);
+	assert.equal(zones.length, 3);
+	assert.equal(zones.at(-1), "old");
+});

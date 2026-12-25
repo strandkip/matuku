@@ -316,6 +316,11 @@ export async function proveAll(t: Transport, store: Store,
 	const end = t.now() + LONGEST;
 	const prover = new Prover(t, anchors);
 	const previous = await store.proven(queue.map((r) => r.zone));
+	// Those with a pair never proved go first, so that if time runs out,
+	// it is not always on the same ones.
+	const unproved = (r: Report) => r.candidates.some((c) =>
+	    !previous.get(r.zone)?.has(`${c.algorithm}/${c.digestType}`));
+	queue.sort((a, b) => Number(unproved(b)) - Number(unproved(a)));
 	const worker = async () => {
 		while (queue.length > 0 && t.now() < end) {
 			const { zone, candidates } = queue.shift()!;
@@ -326,13 +331,23 @@ export async function proveAll(t: Transport, store: Store,
 				if (failed.length > 0)
 					log("no proof", { zone, pairs: failed });
 			} catch (e) {
-				log("no proof", { zone, why: String(e) });
+				log("no proof", { zone, why: without(String(e),
+				    [...candidates.flatMap((c) => c.names),
+				    ...previous.get(zone)?.values() ?? []]) });
 			}
 		}
 	};
 	await Promise.all(Array.from({ length: AT_ONCE }, worker));
 	if (queue.length > 0)
 		log("no time for proofs", { zones: queue.length });
+}
+
+// An error's message without any of these names, which are not to be logged.
+function without(message: string, names: string[]): string {
+	return names.map(plain).filter((n) => n !== "")
+	    .sort((a, b) => b.length - a.length)
+	    .reduce((m, n) => m.replaceAll(n, "(a name)"),
+		message.toLowerCase());
 }
 
 interface Keys {

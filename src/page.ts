@@ -37,6 +37,7 @@ const PAGE = `<!DOCTYPE html>
 body { margin: 4rem auto; max-width: 36rem; padding: 0 1.5rem;
   font: 1.125rem/1.5 system-ui, sans-serif; color: #22323f; background: #fff }
 a { color: #1f4866 }
+.gull { color: #526472; font-size: 1rem }
 img { display: block; width: 12rem; height: 12rem; border-bottom: 3px solid #5f7a3d }
 </style>
 </head>
@@ -50,6 +51,12 @@ evidence for them. There is nothing to see yet.</p>
 <p>It is being built at
 <a href="https://github.com/strandkip/matuku">github.com/strandkip/matuku</a>,
 which is also the place to report problems and make suggestions.</p>
+<p class="gull">The gull? <i>Strandkip</i>, "beach chicken", is Dutch slang
+for one, and this is a Strandkip project. This gull is dressed as a matuku,
+the M&#257;ori name for the Australasian bittern: a brown, streaky bird that
+stands very still among the reeds and is more often detected than seen. We find what registries
+accept in much the same way, by the signs of it. The gull thinks that you
+haven't noticed.</p>
 </body>
 </html>
 `;
