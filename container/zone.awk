@@ -1,0 +1,123 @@
+#
+# Copyright (c) 2026 Joe Abley
+#
+# Permission to use, copy, modify, and distribute this software for any
+# purpose with or without fee is hereby granted, provided that the above
+# copyright notice and this permission notice appear in all copies.
+#
+# THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+# WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+# MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+# ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+# WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+# ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+# OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+#
+# Where any part of this software is not protected by copyright, the
+# author claims no rights in it, and anyone may use, copy, modify and
+# distribute it for any purpose without restriction. The disclaimer
+# above applies to it too.
+#
+# zone.awk: count a TLD zone's delegations, and those whose DS records
+# use each pair of algorithm and digest type.
+#
+# usage: awk -v zone=com -f zone.awk <com.zone
+#
+# The input is one record a line with every field present, as CZDS
+# files are: owner, TTL, class, type, RDATA. All the records of one
+# owner and type come together. The output is lines of
+# "key<TAB>value", and "pair<TAB>algorithm<TAB>digest type<TAB>count";
+# no name from the zone is ever printed.
+#
+# Three keys say whether the file is as described, so that the counts
+# can be believed: odd_lines, lines not in that form; odd_ds, DS records
+# that make no sense; and descents, lines whose owner sorts before the
+# one above, which should be none if the file is in plain text order (the
+# zone's own name, at the top and perhaps the end, is left out).
+# first_soa and last_soa say whether the first and last lines are the
+# zone's own SOA, with the same serial; a file cut short has no last
+# one, if the registry puts one there.
+
+function isoctet(s)
+{
+	return s ~ /^[0-9]+$/ && length(s) <= 3 && s + 0 <= 255
+}
+
+BEGIN {
+	apex = zone "."
+}
+
+{
+	bytes += length($0) + 1
+	last_is_soa = 0
+}
+
+NF < 5 || ($3 != "IN" && $3 != "in") || $2 !~ /^[0-9]+$/ {
+	odd_lines++
+	next
+}
+
+# The empty string makes owner a string, whatever it looks like.
+{
+	owner = $1 ""
+	if (owner != apex) {
+		if (owner < previous)
+			descents++
+		previous = owner
+	}
+	type = $4
+}
+
+type == "NS" || type == "ns" {
+	if (owner != ns_owner) {
+		ns_owner = owner
+		if (tolower(owner) != apex)
+			delegations++
+	}
+	next
+}
+
+type == "DS" || type == "ds" {
+	if (!isoctet($6) || !isoctet($7) || $8 !~ /^[0-9A-Fa-f]+$/) {
+		odd_ds++
+		next
+	}
+	if (owner != ds_owner) {
+		ds_owner = owner
+		signed++
+	}
+	# A delegation with several DS records using a pair counts once.
+	pair = ($6 + 0) "\t" ($7 + 0)
+	if (seen[pair] != owner) {
+		seen[pair] = owner
+		count[pair]++
+	}
+	next
+}
+
+type == "SOA" || type == "soa" {
+	if (tolower(owner) != apex)
+		next
+	if (NR == 1) {
+		first_soa = 1
+		serial = $7
+	} else if ($7 == serial)
+		last_is_soa = 1
+}
+
+END {
+	# printf's %.0f, since a count may not fit in 32 bits.
+	printf "lines\t%.0f\n", NR
+	printf "bytes\t%.0f\n", bytes
+	printf "odd_lines\t%.0f\n", odd_lines
+	printf "odd_ds\t%.0f\n", odd_ds
+	printf "descents\t%.0f\n", descents
+	printf "first_soa\t%d\n", first_soa
+	printf "last_soa\t%d\n", last_is_soa
+	if (serial ~ /^[0-9]+$/)
+		printf "serial\t%s\n", serial
+	printf "delegations\t%.0f\n", delegations
+	printf "signed\t%.0f\n", signed
+	for (pair in count)
+		printf "pair\t%s\t%.0f\n", pair, count[pair]
+}

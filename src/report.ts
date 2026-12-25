@@ -1,0 +1,106 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/*
+ * What the Container's results script prints: for each zone tried, lines
+ * of "key<TAB>value" from "zone" to "end", and, once every zone has been
+ * tried, "done". container/collect and container/zone.awk write them.
+ */
+
+export interface Pair {
+	algorithm: number;
+	digestType: number;
+	delegations: number;
+}
+
+export interface Report {
+	zone: string;
+	numbers: Record<string, number>;
+	modified: string | null;
+	pairs: Pair[];
+}
+
+export interface Results {
+	reports: Report[];
+	cpu: string | null;
+	done: boolean;
+}
+
+const NUMBERS = new Set(["curl", "gzip", "awk", "http", "fetched", "seconds",
+    "lines", "bytes", "odd_lines", "odd_ds", "descents", "first_soa",
+    "last_soa", "serial", "delegations", "signed"]);
+
+export function parseResults(text: string): Results {
+	const results: Results = { reports: [], cpu: null, done: false };
+	let report: Report | null = null;
+
+	for (const line of text.split("\n")) {
+		const [key = "", ...values] = line.split("\t");
+		const value = values[0] ?? "";
+		if (key === "zone") {
+			report = { zone: value, numbers: {}, modified: null,
+			    pairs: [] };
+		} else if (key === "done") {
+			results.done = true;
+		} else if (key === "cpu") {
+			results.cpu = value;
+		} else if (report === null) {
+			continue;
+		} else if (key === "end") {
+			// A report without its end was cut short: leave it.
+			if (value === report.zone)
+				results.reports.push(report);
+			report = null;
+		} else if (key === "modified") {
+			report.modified = value === "" ? null : value;
+		} else if (key === "pair") {
+			const [algorithm, digestType, delegations] =
+			    values.map(Number);
+			report.pairs.push({ algorithm: algorithm!,
+			    digestType: digestType!, delegations: delegations! });
+		} else if (NUMBERS.has(key) && /^\d+(\.\d+)?$/.test(value)) {
+			report.numbers[key] = Number(value);
+		}
+	}
+	for (const r of results.reports)
+		r.pairs.sort((a, b) => a.algorithm - b.algorithm ||
+		    a.digestType - b.digestType);
+	return results;
+}
+
+/*
+ * Why a zone was not read, or null if it was read whole. Only a zone
+ * read whole can show that a pair is not in it. Whether files end with a
+ * second SOA is one of the things the trial is to find out, so its
+ * absence does not count against one yet.
+ */
+export function unread(report: Report): string | null {
+	const n = report.numbers;
+	if (n.curl !== 0)
+		return `the download failed: curl ${n.curl}, HTTP ${n.http}`;
+	if (n.gzip !== 0)
+		return `the file did not unpack: gzip ${n.gzip}`;
+	if (n.awk !== 0)
+		return `the file could not be counted: awk ${n.awk}`;
+	if (n.first_soa !== 1)
+		return "the file does not begin with the zone's SOA";
+	return null;
+}

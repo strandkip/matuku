@@ -1,0 +1,79 @@
+# matuku: context for agents
+
+Read the [Strandkip conventions](https://github.com/strandkip/conventions)
+first. This file covers what is specific to matuku. The design is in
+[docs/decisions/0002-design.md](docs/decisions/0002-design.md); read it
+before changing behaviour.
+
+## What it is for
+
+A record, with evidence, of which DS algorithms and digest types each
+TLD's registry accepts. The maintainer works on DNS for a living, and
+the claims will be cited: get the DNS exactly right, and never claim more
+than the evidence shows.
+
+## Layout
+
+- `container/`: the collector. `collect` reads zones one at a time with
+  curl, gzip and `zone.awk`, which counts; `results` prints what is
+  finished. `Dockerfile` makes the image.
+- `src/czds.ts`: CZDS's token and list of zones.
+- `src/offers.ts`: which zones CZDS has offered, and when.
+- `src/report.ts`: reading what `results` prints, and whether a zone was
+  read whole.
+- `src/run.ts`: what to do each hour and each minute, with the network,
+  storage, clock and Container passed in.
+- `src/collector.ts`: the Durable Object that gives it the real ones,
+  the only file that imports `cloudflare:workers`; the tests do not load
+  it. `src/index.ts`: the Worker, which has only a cron.
+- `test/`: tests of the TypeScript, on plain Node.js. `tests/`: tests of
+  the collector, POSIX sh, TAP, with a stand-in for curl.
+
+## Rules learnt so far
+
+- Nothing from a zone is kept but totals, and no name from one is ever
+  printed, stored or logged (decision 0003). CZDS says where to look;
+  the DNS is the proof.
+- Every check-in begins with a new token and the full list of zones,
+  before anything is downloaded (Joe, 25 December 2026). A zone that is
+  not offered, one that could not be read, and one that was read and
+  lacks a pair are three different things: never confuse them.
+- One download of a zone in 24 hours, failed or not. `src/run.ts` saves
+  that it is about to start before it starts, so that a crash cannot
+  lead to a second.
+- The credentials stay in the Worker, and the Container gets only the
+  token. Neither they nor what CZDS answers may reach a log or an error
+  message; the tests check.
+- "Not observed", never "not supported". We look only for signs that a
+  pair is accepted.
+- The format of CZDS's files comes from older registry agreements: one
+  record a line, every field present, the SOA first and again last. What
+  the trial finds should be written here.
+- The tests run under plain Node.js with type stripping: erasable
+  TypeScript only (no enums, namespaces or parameter properties), and
+  imports name the `.ts` file. No runtime dependencies; development ones
+  are pinned exactly.
+- Cloud sessions cannot reach czds.icann.org, nor Debian's package
+  servers from a Docker build. The image needs no packages, so it can be
+  built there. `npx wrangler dev --test-scheduled` runs the whole thing
+  with Docker, given a stand-in for CZDS.
+
+## Build and test
+
+    make test      # Node.js 22.6 or later, sh and awk
+    make lint      # shellcheck
+    npm ci && make check    # types and build too; needs Docker
+
+Run the shell tests under dash, bash --posix and joksh, and with
+`AWK=original-awk`, as well; CI does. When adding tests, break the code
+on purpose and check that they notice.
+
+## Review
+
+`.github/workflows/review.yml` has Lumo review each pull request once,
+when it is opened or marked ready, as strandkip/conventions decision
+0011 describes. Check each finding against the code and answer it by
+number before changing anything; add the label `review` to ask again.
+Once every finding is answered, add the label `answered`: Lumo then
+checks the answers against the code, once, and labels the pull
+request `consensus` or `no-consensus` (decision 0012).
