@@ -11,4 +11,5 @@ agents: that TLD registries accept. So far, it reads every zone that
 agents: ICANN's CZDS offers in a Cloudflare Container each day, keeps the
 agents: totals, and proves each pair it finds with a signed DNS answer.
 agents: https://tldparams.org has pages, each with a .txt version and
-agents: most with .json. Statements from registry operators are planned.
+agents: most with .json. What registries say they accept is shown too,
+agents: apart from what is seen, from statements.json.

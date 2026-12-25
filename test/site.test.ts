@@ -28,6 +28,7 @@ import { NO_OFFERS, update } from "../src/offers.ts";
 import { parseResults } from "../src/report.ts";
 import { FIRST_HOUR } from "../src/run.ts";
 import { answer } from "../src/site.ts";
+import type { Statement } from "../src/statements.ts";
 import { CloudStore } from "../src/store.ts";
 import { rough, share } from "../src/words.ts";
 import { FILE, render } from "../tools/art.ts";
@@ -50,11 +51,13 @@ const DAYS = ["2026-12-26", "2026-12-27"];
 
 // COM read on both days, with 13/2, 8/2 on the first alone, and 18/2 and 1/1
 // on the second; MUSEUM only on the first, and then not offered; ORG never.
-async function make(options: { empty?: boolean; unread?: boolean } = {}) {
+async function make(options: { empty?: boolean; unread?: boolean;
+    statements?: Statement[] } = {}) {
 	const { db, d1 } = await database();
 	const bucket = new MemoryBucket();
 	const store = new CloudStore(d1, bucket as unknown as R2Bucket);
-	const site = { DB: d1, BUCKET: bucket as unknown as R2Bucket };
+	const site = { DB: d1, BUCKET: bucket as unknown as R2Bucket,
+	    statements: options.statements ?? [] };
 	const ask = (path: string, method = "GET", now?: number) => answer(
 	    new Request(`https://tldparams.org${path}`, { method }), site, now);
 	const get = async (path: string, now?: number) =>
@@ -164,10 +167,10 @@ test("a TLD not offered, not read and unknown are three things", async () => {
 	assert.match(museum, /Zone last read on 26 December 2026\. CZDS has not offered it to us since 26 December 2026\./);
 	const org = await get("/ds/tld/org");
 	assert.match(org, /has not been read yet\. On 27 December 2026 it could not be read\./);
-	assert.match(org, /aria-label="no zone data"/);
+	assert.match(org, /aria-label="no information"/);
 	assert.doesNotMatch(org, /class="cell none"/);
 	assert.match(rowOf(await get("/"), ">org<"),
-	    /aria-label="no zone data"/);
+	    /aria-label="no information"/);
 	for (const form of ["", ".txt", ".json"]) {
 		const lost = await ask(`/ds/tld/nl${form}`);
 		assert.equal(lost.status, 404);
@@ -228,6 +231,80 @@ test("the table of TLDs is sorted by any heading, either way", async () => {
 	    [301, "/?by=tld#by-tld"]);
 });
 
+test("what a registry says is shown apart from what is seen", async () => {
+	const says = (tld: string, accepts: number[], refuses: number[]):
+	    Statement => ({ tlds: [tld], by: "R & Co", kind: "documentation",
+	    title: "Rules", url: "https://registry.example/?a&b",
+	    checked: "2026-12-25",
+	    accepts: { algorithms: accepts, digests: [2] },
+	    refuses: { algorithms: refuses, digests: [], since: "2021-08-22" },
+	    quotation: "\u3042 <b>", lang: "ja", translation: "Yes & no" });
+	const statements = [says("com", [13, 253], [8, 5]),
+	    says("nl", [13, 19], [5])];
+	const said = await make({ statements });
+	const plain = await make();
+	for (const { store } of [said, plain])
+		await store.everyTld("2026-12-27", manyTlds("com", "nl", "org"));
+
+	const cells = async (path: string, tld: string) => {
+		const { table } = await listed(said.get, path);
+		const heads = [...table.matchAll(/id="by-([ad]\d+)"/g)]
+		    .map((m) => m[1]);
+		const marks = rowOf(table, `>${tld}<`).split("<td>").slice(1);
+		return Object.fromEntries(heads.map((h, i) => [h, marks[i]]));
+	};
+	const com = await cells("/", "com");
+	assert.match(com.a13!, /^<u><i>seen, and the registry says so</);
+	assert.match(com.a253!, /^<u>the registry says so</);
+	assert.match(com.a18!, /^<i>/);
+	assert.match(com.a5!, /^<s>the registry says no longer</);
+	// Seen is seen, whatever the registry says now.
+	assert.match(com.a8!, /^<i>/);
+	assert.match(com.a19!, /^<b>/);
+	const nl = await cells("/?by=a19", "nl");
+	assert.match(nl.a19!, /^<u>the/);
+	assert.match(nl.a5!, /^<s>/);
+	assert.match(nl.a18!, /aria-label="no information"/);
+
+	// Seen first, then said; and one we know something of is not last.
+	const order = async (by: string) =>
+	    (await listed(said.get, `/?by=${by}`)).tlds.slice(0, 3).join(" ");
+	assert.equal(await order("a13"), "com museum nl");
+	assert.equal(await order("a19"), "nl com museum");
+	assert.match(await order("-domains"), /^museum com |^com museum /);
+
+	// No total or share is any different.
+	const shares = (page: string) => page.slice(0, page.indexOf(
+	    "<table class=\"lines dots"));
+	assert.equal(shares(await said.get("/")), shares(await plain.get("/")));
+
+	const page = await said.get("/ds/tld/nl");
+	const section = page.slice(page.indexOf("<h2>What the registry says"),
+	    page.indexOf("Do you run"));
+	assert.match(section, /Accepted for new keys<[^]*No longer accepted for new keys, since 22 August 2021<[^]*Not mentioned<[^]*Source</);
+	assert.match(section, /<a href="https:\/\/registry\.example\/\?a&#38;b">Rules/);
+	assert.match(section, /<p lang="ja">\u3042 &#60;b>?/);
+	assert.match(section, /Yes &#38; no \(Our translation\.\)/);
+	// There is nothing in a grid of pairs that we know nothing of.
+	assert.doesNotMatch(page, /class="gap"/);
+	assert.match(await said.get("/ds/tld/com"),
+	    /class="cell[^]*What the registry says/);
+	assert.doesNotMatch(await said.get("/ds/tld/org"),
+	    /What the registry says/);
+	assert.match(await said.get("/ds/tld/nl.txt"),
+	    /What the registry says[^]*algorithm 19 [^]*Our translation: Yes & no/);
+	const json = JSON.parse(await said.get("/ds/tld/nl.json"));
+	assert.deepEqual(json.statements, [statements[1]]);
+	assert.deepEqual(JSON.parse(await said.get("/ds.json")).statements,
+	    statements);
+	assert.match(await said.get("/ds/algorithm/19"),
+	    /say they accept it: <a href="\/ds\/tld\/nl"/);
+	assert.match(await said.get("/ds/algorithm/5"),
+	    /no longer accept it for new keys: .*com.*nl/);
+	assert.match(await said.get("/ds/algorithm/19.txt"),
+	    /say they accept it: nl\./);
+});
+
 test("a TLD has a row and a page even if we have no zone data", async () => {
 	const { get, ask, store } = await make();
 	await store.everyTld("2026-12-26", manyTlds("com", "gone", "nl", "org"));
@@ -238,7 +315,7 @@ test("a TLD has a row and a page even if we have no zone data", async () => {
 	assert.match(table, / of 1,004<\/p>/);
 	assert.deepEqual(tlds.slice(0, 4), ["com", "museum", "nl", "org"]);
 	assert.match(rowOf(table, ">nl<"),
-	    /<td class="n"><td><span class="gap"[^]*no zone data/);
+	    /<td class="n"><td><span class="gap"[^]*no information/);
 	// The shares are of all that there are, whether read or not.
 	assert.match(await get("/"), /all 1,003 TLDs/);
 	const json = JSON.parse(await get("/ds.json"));

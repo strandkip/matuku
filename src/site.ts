@@ -33,12 +33,15 @@ import * as html from "./html.ts";
 import { proofObject } from "./store.ts";
 import { STYLE } from "./style.ts";
 import * as text from "./text.ts";
+import type { Statement } from "./statements.ts";
 import { ROOT } from "./transfers.ts";
 import { zoneName } from "./words.ts";
 
 export interface Site {
 	DB: D1Database;
 	BUCKET: R2Bucket;
+	// Those of statements.json, but for the tests.
+	statements?: Statement[];
 }
 
 // A proof as src/store.ts keeps it, with the DS and its signature in words.
@@ -144,7 +147,7 @@ async function get(url: URL, site: Site, now: number): Promise<Response> {
 		return reply(form === "html" ? html.method() : text.method(),
 		    form);
 	if (url.pathname === "/" || path === "/ds") {
-		const data = await load(site.DB, now);
+		const data = await load(site.DB, now, undefined, site.statements);
 		if (data === null)
 			return notYet(form);
 		return reply(form === "html" ? html.front(data,
@@ -156,7 +159,7 @@ async function get(url: URL, site: Site, now: number): Promise<Response> {
 	if (url.pathname === "/ds/tlds")
 		return go("/?by=tld#by-tld");
 	if (url.pathname === "/ds/tlds.txt") {
-		const data = await load(site.DB, now);
+		const data = await load(site.DB, now, undefined, site.statements);
 		if (data === null)
 			return notYet(form);
 		return reply(text.everyTld(data), form);
@@ -168,7 +171,7 @@ async function get(url: URL, site: Site, now: number): Promise<Response> {
 		return oneTld(site, now, tld[1]!, form);
 	const value = ROUTES.value.exec(path);
 	if (value !== null && Number(value[2]) <= 255) {
-		const data = await load(site.DB, now);
+		const data = await load(site.DB, now, undefined, site.statements);
 		if (data === null)
 			return notYet(form);
 		const which: Value["which"] = value[1] === "algorithm" ?
@@ -189,7 +192,7 @@ const notYet = (form: Form): Response => missing(form, "Nothing yet",
 
 async function oneTld(site: Site, now: number, name: string, form: Form):
     Promise<Response> {
-	const data = await load(site.DB, now, name);
+	const data = await load(site.DB, now, name, site.statements);
 	if (data === null)
 		return notYet(form);
 	const t = data.tlds[0];
@@ -209,7 +212,7 @@ async function oneProof(site: Site, now: number, tld: string, pair: string,
 	const [first, latest, data] = await Promise.all([
 	    ...["first", "latest"].map((which) =>
 		stored(site, `${proofObject(tld, pair)}/${which}.json`)),
-	    load(site.DB, now, tld)] as const) as [Stored | null, Stored | null,
+	    load(site.DB, now, tld, site.statements)] as const) as [Stored | null, Stored | null,
 		Awaited<ReturnType<typeof load>>];
 	if (data === null)
 		return notYet(form);

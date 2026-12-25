@@ -28,8 +28,12 @@ ourselves.
 
 **What is shown.** In the front page's table a ring means that the
 registry says so, a dot that we have seen it, and a dot in a ring both.
-"No longer accepted" is on the TLD's page alone, in a section called "What
-the registry says", which has for each statement:
+A ring struck through means that the registry says it no longer accepts
+the value; if we have seen it too, there is only the dot. Where there is
+none of these and we have not read the zone, the table says "no
+information", which would be untrue of a value that the registry has
+spoken of. The TLD's page has a section called "What the registry says",
+which has for each statement:
 
 - the values, in the groups above;
 - whether it is documentation or a message, and whose;
@@ -44,13 +48,14 @@ date and no name. Without it, it can only lead us to something public.
 
 **Copies.** Decision 0002 put a copy of each document in the repository.
 That changes: the pages are other people's, and messages to lists have
-people's names and addresses in them. The copy goes in R2, which is not
-public, and the repository has the link, the quotation and the copy's
-SHA-256. No person is named, in the repository or on the site.
+people's names and addresses in them. The repository has the link and the quotation. No person is
+named, in the repository or on the site. Copies are to go in R2, which is
+not public, with their SHA-256 published; the Worker does not do that yet,
+and until it does the site does not say that there are any.
 
-A statement is added by pull request, one JSON file for each, in
-`statements/`. Statements are never edited to follow a page that has
-changed: a new one is added that replaces the old, which stays.
+The statements are in `statements.json`, and are added by pull request.
+When a page changes, its statement is replaced, and the old one stays in
+the repository's history.
 
 ## Reason
 

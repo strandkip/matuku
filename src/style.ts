@@ -127,6 +127,24 @@ nav { display: flex; align-items: center; justify-content: center;
   flex-wrap: wrap; gap: 0 8px; margin-top: 8px }
 .invite { padding: 24px; border-radius: 6px; background: #eff4e8 }
 .invite p { margin-top: 12px; max-width: 72ch }
+.said { padding: 24px; border-radius: 6px; background: var(--pale) }
+.said h3 { margin: 20px 0 8px; font-size: 16px; line-height: 1.3 }
+.said .lab { margin: 10px 0 6px; font-size: 14px; color: var(--dim) }
+.said .src { max-width: 72ch; color: var(--dim) }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0;
+  list-style: none }
+.chips li { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 6px; background: #fff;
+  font-size: 15px; line-height: 1.2 }
+.chips a { color: inherit; text-decoration: none }
+.chips a:hover { text-decoration: underline }
+.chips u { width: 14px; height: 14px }
+.chips .no, .chips .un { background: none; color: var(--dim) }
+.chips .no strong { text-decoration: line-through }
+.chips .un { border-style: dashed; border-color: var(--rule) }
+blockquote { margin: 12px 0 0; padding-left: 16px; max-width: 68ch;
+  border-left: 3px solid var(--rule); overflow-wrap: anywhere }
+blockquote p + p { margin-top: 4px; color: var(--dim) }
 .button { display: inline-block; margin-right: 12px; padding: 10px 20px; border-radius: 6px;
   font-weight: 600; color: #fff; background: var(--navy);
   text-decoration: none }
@@ -147,6 +165,15 @@ nav p { padding: 0 8px; font-variant-numeric: tabular-nums }
 .dots i, .key i { width: 14px; height: 14px; border-radius: 50%;
   background: var(--navy) }
 .dash, .dots b, .key b { width: 8px; height: 2px; background: var(--rule) }
+.dots u, .dots s, .key u, .key s, .chips u { display: inline-block;
+  position: relative; vertical-align: middle; width: 20px; height: 20px;
+  border: 2px solid var(--navy); border-radius: 50%; background: #fff;
+  overflow: hidden; text-indent: 100vw; white-space: nowrap;
+  forced-color-adjust: none }
+.dots u i, .key u i { position: absolute; inset: 3px; width: 10px;
+  height: 10px }
+.dots s, .key s { border-color: var(--rule);
+  background: linear-gradient(135deg, #fff 45%, var(--rule) 45% 55%, #fff 55%) }
 .gap { width: 100%; height: 14px; border-radius: 3px;
   background: repeating-linear-gradient(135deg, #c9d3da 0 2px,
     transparent 2px 6px) }

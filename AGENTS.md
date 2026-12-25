@@ -19,6 +19,8 @@ than the evidence shows.
   finished. `Dockerfile` makes the image.
 - `transfers.json`: the zones read by zone transfer, and `src/transfers.ts`,
   which reads it (decision 0004).
+- `statements.json`: what registries say they accept, and
+  `src/statements.ts`, which reads and checks it (decision 0005).
 - `src/czds.ts`: CZDS's token and list of zones.
 - `src/offers.ts`: which zones CZDS has offered, and when.
 - `src/report.ts`: reading what `results` prints, and whether a zone was
@@ -105,6 +107,13 @@ than the evidence shows.
 - The credentials stay in the Worker, and the Container gets only the
   token and the keys for transfers. None of them, nor what CZDS answers,
   may reach a log or an error message; the tests check.
+- What a registry says never changes a total, a share or a proof. Check a
+  statement against the original before adding it, and quote it exactly. It
+  marks algorithms and digest types, never pairs that we work out. Nothing
+  from private e-mail goes in without its sender's agreement, nor any
+  person's name (Joe, 25 December 2026).
+- Zones below a TLD (Joe, 25 December 2026, not yet designed): com.br, co.uk
+  and net.nz are zones of their own, but co.jp is not: its names are in jp.
 - "Not observed", never "not supported". We look only for signs that a
   pair is accepted.
 - The format of CZDS's files comes from older registry agreements: one
