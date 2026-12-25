@@ -252,14 +252,24 @@ test("a TLD's keys come from the resolver if its server fails to give them",
 
 test("TLDs with a pair never proved go first", async () => {
 	const { t, anchors } = await make();
-	const zones: string[] = [];
 	const store = { proven: async () => new Map([
 	    ["old", new Map([["8/2", "a.old"]])],
 	    ["part", new Map([["8/2", "a.part"]])]]), proofs: async () => {} };
-	await proveAll(t, store as any, [asReport("old", [want(8, 2, "a.old")]),
+	// Three are proved at once, and time runs out as the first of them
+	// is done with. No name here can be proved, so each TLD tried is
+	// logged. Which is done with first is a matter of chance.
+	const logs: Record<string, unknown>[] = [];
+	let late = 0;
+	await proveAll({ ...t, now: () => t.now() + late }, store as any,
+	    [asReport("old", [want(8, 2, "a.old")]),
 	    asReport("part", [want(8, 2, "a.part"), want(13, 2, "b.part")]),
-	    asReport("new", [want(8, 2, "a.new")])],
-	    (_, d) => zones.push(d!.zone as string), anchors);
-	assert.equal(zones.length, 3);
-	assert.equal(zones.at(-1), "old");
+	    asReport("new", [want(8, 2, "a.new")]),
+	    asReport("newer", [want(8, 2, "a.newer")])],
+	    (_, d) => {
+		logs.push(d!);
+		late = 86_400_000;
+	    }, anchors);
+	assert.deepEqual(logs.flatMap((d) => d.zone ?? []).sort(),
+	    ["new", "newer", "part"]);
+	assert.deepEqual(logs.at(-1), { zones: 1 });
 });

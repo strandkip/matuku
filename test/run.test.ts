@@ -422,7 +422,8 @@ test("the day of the trial, its results are kept and the rest are read",
 	assert.deepEqual(fake.readings.map((r) => [r.day, r.report.zone,
 	    r.report.numbers.started, r.report.pairs.length]),
 	    [[day, "com", tried / 1000, 2]]);
-	assert.deepEqual(Object.keys(fake.state!.zones.com!), ["tried"]);
+	assert.deepEqual(fake.state!.zones, { com: { tried: tried + HOUR / 4 },
+	    museum: { tried: tried + HOUR / 4 } });
 	// Neither com nor museum may be downloaded again today.
 	assert.deepEqual(fake.started, [{ TOKEN,
 	    ZONES_0: `org@0=${link("org")}` }]);
@@ -434,12 +435,15 @@ test("the day of the trial, its results are kept and the rest are read",
 	await fake.hour();
 	assert.equal(fake.started.length, 1);
 	assert.equal(fake.asked.filter((a) => a.url === LINKS).length, 1);
-	assert.equal(fake.readings.length, 2);
+	// Nor are the trial's results stored twice.
+	assert.deepEqual(fake.readings.map((r) => r.report.zone), ["com",
+	    "org"]);
 
 	// The next day begins as usual.
 	fake.time = Date.parse("2026-12-27T07:17:00Z");
 	await fake.hour();
-	assert.match(fake.started[1]!.ZONES_0!, /com@/);
+	assert.deepEqual(fake.started[1]!.ZONES_0!.match(/[a-z]+(?=@)/g),
+	    ["com", "museum", "org"]);
 });
 
 test("the log and the storage never hold a secret", async () => {

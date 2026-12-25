@@ -30,7 +30,7 @@
  * without one. Then the Container reads every zone offered, one at a
  * time, and what it counted is stored as it goes. There is one check-in a
  * day, unless a zone that was offered has never been downloaded: then there
- * is another at the next cron, and a run for those that may be read.
+ * is another at the next cron, for every zone that may be read by then.
  */
 
 import { authenticate, CzdsError, offered, USER_AGENT, type Fetch } from
