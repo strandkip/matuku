@@ -88,6 +88,8 @@ export interface State {
 	registries?: string;
 	// The same for its list of TLDs.
 	tlds?: string;
+	// The zones that we have begun to transfer, or tried to, and on what day.
+	transfers?: { day: string; zones: string[] };
 	// Days whose files are still to be written.
 	unwritten?: string[];
 }
@@ -167,7 +169,9 @@ export async function hour(world: World): Promise<void> {
 		state.checkedIn = false;
 		state.failures = 0;
 	}
-	if (state.checkedIn || state.failures >= MAX_FAILURES)
+	if (state.checkedIn)
+		return await latecomers(world, state, day);
+	if (state.failures >= MAX_FAILURES)
 		return;
 	if (!world.username || !world.password) {
 		world.log("waiting for the secrets CZDS_USERNAME and " +
@@ -211,9 +215,29 @@ export async function hour(world: World): Promise<void> {
 	if (transfers.refused.length > 0)
 		world.log("some transfers are not ones that we can use",
 		    { refused: transfers.refused });
-	const zones = [...links.keys(), ...transfers.zones];
+	state.transfers = { day, zones: transfers.zones };
+	await start(world, state, day, [...links.keys(), ...transfers.zones], {
+	    TOKEN: token, ...variables(links),
+	    ...(transfers.value === "" ? {} : { TRANSFERS: transfers.value }) });
+}
+
+// After the day's run, read the zones to transfer that were not in it: those
+// new in transfers.json, and those whose secret has come since.
+async function latecomers(world: World, state: State, day: string): Promise<void> {
+	const tried = state.transfers?.day === day ? state.transfers.zones : [];
+	const { value, zones } = variable((world.transfers ?? TRANSFERS)
+	    .filter((t) => !tried.includes(t.zone) &&
+		state.offers.zones[t.zone]?.at(-1)?.last !== day), world.secret);
+	if (zones.length === 0)
+		return;
+	state.transfers = { day, zones: [...tried, ...zones] };
+	await start(world, state, day, zones, { TRANSFERS: value });
+}
+
+async function start(world: World, state: State, day: string, zones: string[],
+    env: Record<string, string>): Promise<void> {
 	if (zones.length > 0)
-		state.run = { day, started: now, zones,
+		state.run = { day, started: world.now(), zones,
 		    reported: [], read: 0, lines: 0 };
 
 	// Saved before the Container starts: were it the other way about, a
@@ -222,8 +246,7 @@ export async function hour(world: World): Promise<void> {
 	if (state.run === null)
 		return;
 	await world.wake(MINUTE);
-	await world.container.start({ TOKEN: token, ...variables(links),
-	    ...(transfers.value === "" ? {} : { TRANSFERS: transfers.value }) });
+	await world.container.start(env);
 	world.log("started the Container", { zones: zones.length });
 }
 

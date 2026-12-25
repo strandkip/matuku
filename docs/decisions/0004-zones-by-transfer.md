@@ -19,6 +19,10 @@ entered is left out, and the log says so; the others are read. Secrets
 that the registry publishes, as Switch does for CH and LI, are kept in the
 same way, so that the way is in use before a private one needs it.
 
+A zone new to the list, or whose secret has just been entered, does not
+wait for the next day: the next hourly cron after that day's run reads it.
+None is transferred twice in a day.
+
 The root zone is one of them. It is a registry's zone with secure
 delegations, like any other here, and its proofs come from the root
 servers. It is not a TLD, so it has a page of its own, `/ds/root`, and is
