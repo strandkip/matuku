@@ -315,6 +315,21 @@ test("what a registry says is shown apart from what is seen", async () => {
 	    /say they accept it: nl\./);
 });
 
+test("IANA's words are the root zone's registry's", async () => {
+	const { get, store } = await make({ statements: [
+	    { ...says(".", [13, 19], [5]), tlds: [".", "int"] }] });
+	await store.readings("2026-12-27", parseResults(report(".")).reports);
+	assert.match(await get("/ds/root"), /What the registry says/);
+	assert.match(await get("/ds/root.txt"), /What the registry says/);
+	assert.match(rowOf(await get("/"), "Root zone"),
+	    /<i>seen, and the registry says so</);
+	assert.match(await get("/?info=registry"), />Root zone</);
+	assert.match(await get("/ds/algorithm/19"),
+	    /say they accept it: <a href="\/ds\/root">Root zone</);
+	assert.match(await get("/ds/algorithm/19.txt"),
+	    /say they accept it: the root zone, int\./);
+});
+
 test("the table can be cut down to some of the TLDs", async () => {
 	const statements: Statement[] = [{ tlds: ["nl", "com"], by: "R",
 	    kind: "documentation", title: "T", url: "https://registry.example/",

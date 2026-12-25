@@ -40,6 +40,7 @@ test("the list of statements is as it should be", () => {
 
 test("a statement that is wrong is noticed", () => {
 	assert.equal(wrong(GOOD), null);
+	assert.equal(wrong({ ...GOOD, tlds: [".", "arpa"] }), null);
 	const bad: Partial<Statement>[] = [
 		{ tlds: [] }, { tlds: [".nl"] }, { tlds: ["NL"] },
 		{ kind: "rumour" as any }, { url: "http://registry.example/" },
