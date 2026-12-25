@@ -22,8 +22,9 @@ type **Secret**, twice:
   https://czds.icann.org with.
 - `CZDS_PASSWORD`: its password.
 
-CZDS's API takes these alone. Its documents do not say whether it lets
-in an account that has multi-factor authentication on.
+CZDS's API takes these alone, even for an account that needs a one-time
+code to sign in on the web, so leave multi-factor authentication on. Its
+documents do not say so, but it was tried on 25 December 2026.
 
 Then **Deploy**. They go nowhere else: not into GitHub, nor into a chat.
 Secrets added in the dashboard survive wrangler's deploys. If the
