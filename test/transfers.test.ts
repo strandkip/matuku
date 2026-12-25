@@ -57,10 +57,17 @@ test("a zone whose secret is missing or wrong waits, and no other", () => {
 	assert.deepEqual(variable([open, keyed], (n) => n === "TSIG_CH" ?
 	    " c2VjcmV0\n" : undefined), { value: "ee|a.example,192.0.2.1| " +
 	    "ch|a.example,192.0.2.1|hmac-sha512:a-key:c2VjcmV0",
-	    zones: ["ee", "ch"], waiting: [] });
+	    zones: ["ee", "ch"], waiting: [], refused: [] });
 	for (const secret of [undefined, "", "not base64", "c2Vj|cmV0"]) {
 		const v = variable([keyed, open], () => secret);
 		assert.deepEqual(v, { value: "ee|a.example,192.0.2.1|",
-		    zones: ["ee"], waiting: ["TSIG_CH"] });
+		    zones: ["ee"], waiting: ["TSIG_CH"], refused: [] });
 	}
+});
+
+test("an entry that cannot be used is left out, and said to be", () => {
+	const v = variable([{ ...open, zone: "co.uk" }, open], () => undefined);
+	assert.deepEqual([v.zones, v.value], [["ee"], "ee|a.example,192.0.2.1|"]);
+	assert.deepEqual(v.refused, [{ zone: "co.uk",
+	    why: "the zone is not a TLD or the root" }]);
 });

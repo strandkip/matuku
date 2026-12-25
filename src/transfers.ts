@@ -64,15 +64,23 @@ export function wrong(t: Transfer): string | null {
 }
 
 // The TRANSFERS variable for the Container, one ZONE|SERVERS|KEY each, and
-// the zones left out because their key's secret is missing or is not base64.
+// the zones left out: those whose key's secret is missing or is not base64,
+// and those that wrong() refuses.
 // Nothing here ever says what a secret is.
 export function variable(transfers: Transfer[],
     secret: (name: string) => string | undefined):
-    { value: string; zones: string[]; waiting: string[] } {
+    { value: string; zones: string[]; waiting: string[];
+    refused: { zone: string; why: string }[] } {
 	const items: string[] = [];
 	const zones: string[] = [];
 	const waiting: string[] = [];
+	const refused: { zone: string; why: string }[] = [];
 	for (const t of transfers) {
+		const why = wrong(t);
+		if (why !== null) {
+			refused.push({ zone: t.zone, why });
+			continue;
+		}
 		let key = "";
 		if (t.key !== undefined) {
 			const s = secret(t.key.secret)?.trim() ?? "";
@@ -85,5 +93,5 @@ export function variable(transfers: Transfer[],
 		zones.push(t.zone);
 		items.push(`${t.zone}|${t.servers.join(",")}|${key}`);
 	}
-	return { value: items.join(" "), zones, waiting };
+	return { value: items.join(" "), zones, waiting, refused };
 }

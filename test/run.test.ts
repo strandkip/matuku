@@ -83,7 +83,8 @@ test("zones to transfer are read after CZDS's, if their secrets are there",
 	const key = { name: "k", algorithm: "hmac-sha256" };
 	fake.transfers = [{ ...t, zone: "." }, { ...t, zone: "com" },
 	    { ...t, zone: "ch", key: { ...key, secret: "TSIG_CH" } },
-	    { ...t, zone: "li", key: { ...key, secret: "TSIG_LI" } }];
+	    { ...t, zone: "li", key: { ...key, secret: "TSIG_LI" } },
+	    { ...t, zone: "co.uk" }];
 	fake.secrets = { TSIG_CH: "c2VjcmV0" };
 	await fake.hour();
 	// CZDS has com, so that is not transferred too.
@@ -91,6 +92,8 @@ test("zones to transfer are read after CZDS's, if their secrets are there",
 	    ".|192.0.2.1| ch|192.0.2.1|hmac-sha256:k:c2VjcmV0");
 	assert.deepEqual(fake.said("some transfers wait for their secrets")
 	    .map((l) => l.secrets), [["TSIG_LI"]]);
+	assert.equal(fake.said("some transfers are not ones that we can use")
+	    .length, 1);
 	assert.doesNotMatch(JSON.stringify([fake.logs, fake.state]), /c2Vjcm/);
 	assert.deepEqual(Object.keys(fake.offers[0]!.offers.zones),
 	    ["com", "museum", "org"]);

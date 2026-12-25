@@ -201,6 +201,9 @@ export async function hour(world: World): Promise<void> {
 	if (transfers.waiting.length > 0)
 		world.log("some transfers wait for their secrets",
 		    { secrets: transfers.waiting });
+	if (transfers.refused.length > 0)
+		world.log("some transfers are not ones that we can use",
+		    { refused: transfers.refused });
 	const zones = [...links.keys(), ...transfers.zones];
 	if (zones.length > 0)
 		state.run = { day, started: now, zones,
