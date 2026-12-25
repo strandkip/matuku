@@ -92,6 +92,12 @@ const RESPONSE = Uint8Array.from([0, 0, 0x84, 0, 0, 1, 0, 1, 0, 0, 0, 0,
     3, 111, 110, 101, 3, 99, 111, 109, 0, 0, 43, 0, 1,
     0xc0, 12, 0, 43, 0, 1, 0, 0, 14, 16, 0, 6, 0, 1, 13, 2, 0xab, 0xcd]);
 
+// The referral for "one.com. IN SOA": a name server, and the same DS.
+const REFERRAL = Uint8Array.from([0, 0, 0x80, 0, 0, 1, 0, 0, 0, 2, 0, 0,
+    3, 111, 110, 101, 3, 99, 111, 109, 0, 0, 6, 0, 1,
+    0xc0, 12, 0, 2, 0, 1, 0, 0, 14, 16, 0, 5, 2, 110, 115, 0xc0, 12,
+    0xc0, 12, 0, 43, 0, 1, 0, 0, 14, 16, 0, 6, 0, 1, 13, 2, 0xab, 0xcd]);
+
 const proof = (at: number, server = "192.0.2.1", verdict = "valid") => ({
 	tld: "com", algorithm: 13, digestType: 2, name: "one.com",
 	verdict: verdict as "valid", answers: [{ question: "one.com. IN DS",
@@ -220,6 +226,15 @@ test("a proof names its domain, with the notice and no licence", async () => {
 	assert.match(await get("/ds/tld/com"), /href="\/ds\/proof\/com\/13-2"[^>]*>Seen/);
 	for (const path of ["8-2", "13-2.json", "999-2", "013-2", "8-2/first.json"])
 		assert.equal((await ask(`/ds/proof/com/${path}`)).status, 404);
+});
+
+test("a proof from a referral shows the DS, and not the rest", async () => {
+	const { get, store } = await make();
+	const p = proof(Date.parse("2026-12-26T07:44:00Z"));
+	p.answers[0]!.response = REFERRAL;
+	await store.proofs([p]);
+	const page = await get("/ds/proof/com/13-2");
+	assert.match(page, /<pre>one\.com\. 3600 IN DS 1 13 2 ABCD<\/pre>/i);
 });
 
 test("looking up what someone typed", async () => {

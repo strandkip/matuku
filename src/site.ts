@@ -38,7 +38,7 @@ export interface Site {
 	BUCKET: R2Bucket;
 }
 
-// A proof as src/store.ts keeps it, with the DS answer in words.
+// A proof as src/store.ts keeps it, with the DS and its signature in words.
 export interface Stored {
 	notice: string;
 	name: string;
@@ -217,9 +217,13 @@ async function stored(site: Site, key: string): Promise<Stored | null> {
 	const p = JSON.parse(await object.text());
 	const bytes = Uint8Array.from(atob(p.answers[0].response),
 	    (c) => c.charCodeAt(0));
+	// They are the authority of a referral, or an answer.
+	const m = decodeMessage(bytes);
+	const shown = [...m.answer, ...m.authority].filter((r) =>
+	    r.type === 43 || (r.type === 46 && r.rdata.startsWith("DS ")));
 	return { notice: p.notice, name: p.name, verdict: p.verdict,
 	    at: Date.parse(p.answers[0].at), server: p.answers[0].server,
-	    records: decodeMessage(bytes).answer.map((r) =>
+	    records: shown.map((r) =>
 		`${r.name} ${r.ttl} IN ${typeName(r.type)} ${r.rdata}`) };
 }
 

@@ -43,6 +43,12 @@ root zone's keys. That is what is published, and anyone can check it
 without trusting this site or CZDS. The first proof and the latest are
 kept.
 
+The query is for the name's SOA, with RD clear and DO set, which gets a
+referral with the DS and its signature. Not every server does well with a
+query for the DS itself (Joe, 25 December 2026). That is asked only of a
+server that has the child zone too, and so gives no referral, and of the
+public resolver.
+
 Normally that is one query a day for each TLD and pair. If a name's DS
 has gone, a handful of others that the collector offered that day are
 tried, lowest SHA-256 first, and the rest are forgotten.

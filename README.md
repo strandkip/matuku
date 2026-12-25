@@ -17,9 +17,9 @@ and notes which have arrived and which have gone. Then it reads every one
 of them, and keeps totals: delegations, signed delegations, and how many
 use each pair of algorithm and digest type.
 
-For each pair found in a TLD, it then asks the TLD's own servers for the
-DS records of one name that has it, and keeps the signed answer, with
-those needed to validate it from the root zone's keys. That is the proof,
+For each pair found in a TLD, it then asks one of the TLD's own servers
+for the SOA of one name that has it, and gets a referral with the signed
+DS records. It keeps that answer, with those needed to validate it from the root zone's keys. That is the proof,
 and anyone can check it without trusting this site or CZDS. One name is
 kept for each pair, and changes only when its DS goes.
 

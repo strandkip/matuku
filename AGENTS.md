@@ -54,6 +54,10 @@ than the evidence shows.
   to look; the DNS is the proof. A few names for each pair pass from the
   Container to `src/proof.ts` in memory. Only the one that proves the pair
   is stored, and none is ever logged, not even in an error's message.
+- Ask a TLD's server for a name's SOA and take the DS from the referral;
+  not every server does well with QTYPE=DS (Joe, 25 December 2026). nic.cz is a
+  real name whose TLD's servers have its zone too, and give no referral.
+  Proofs made before this have the DS in the answer section.
 - A proof is kept only if it validates here from IANA's trust anchors. An
   algorithm that Workers cannot check gives the verdict "unsupported".
 - Every check-in begins with a new token and the full list of zones,
