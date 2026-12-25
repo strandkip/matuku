@@ -172,12 +172,16 @@ export async function hour(world: World): Promise<void> {
 	world.log("started the Container", { zones });
 }
 
-// Called each minute while there is a run.
+// Called each minute while there is a run, and once after it.
 export async function minute(world: World): Promise<void> {
 	const state = structuredClone(await world.load() ?? NEW_STATE);
 	const run = state.run;
-	if (run === null)
+	if (run === null) {
+		// It should have stopped with the last run.
+		if (world.container.running())
+			await stop(world);
 		return;
+	}
 	await world.wake();
 
 	const late = world.now() - run.started >= MAX_RUN;
@@ -206,11 +210,24 @@ export async function minute(world: World): Promise<void> {
 		if (missing.length > 0)
 			world.log(late ? "stopped the Container: out of time" :
 			    "the Container stopped early", { missing });
-		if (running)
-			await world.container.stop();
 		state.run = null;
 	}
+	// Saved before the Container is stopped: were stopping it to fail,
+	// what it read would be forgotten, and downloaded again.
 	await world.save(state);
+	if (running && state.run === null)
+		await stop(world);
+}
+
+// Stop the Container. If that fails, minute() tries again in a minute.
+async function stop(world: World): Promise<void> {
+	await world.wake();
+	try {
+		await world.container.stop();
+	} catch (e) {
+		world.log("the Container did not stop cleanly",
+		    { why: String(e) });
+	}
 }
 
 // Take in a zone's report, once.

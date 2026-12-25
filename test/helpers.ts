@@ -64,6 +64,8 @@ export class Fake {
 	started: Record<string, string>[] = [];
 	running = false;
 	stops = 0;
+	// Whether stopping it fails, and leaves it running.
+	stuck = false;
 	results: string | null = "";
 	asked: { url: string; init: RequestInit }[] = [];
 	logs: { message: string; [key: string]: unknown }[] = [];
@@ -96,6 +98,9 @@ export class Fake {
 				},
 				stop: async () => {
 					this.stops++;
+					if (this.stuck)
+						throw new Error(
+						    "Network connection lost.");
 					this.running = false;
 				},
 			},

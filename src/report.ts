@@ -88,9 +88,9 @@ export function parseResults(text: string): Results {
 
 /*
  * Why a zone was not read, or null if it was read whole. Only a zone
- * read whole can show that a pair is not in it. Whether files end with a
- * second SOA is one of the things the trial is to find out, so its
- * absence does not count against one yet.
+ * read whole can show that a pair is not in it. The files end with the
+ * SOA again, as museum's and com's did in the trial, so one that does not
+ * was cut short.
  */
 export function unread(report: Report): string | null {
 	const n = report.numbers;
@@ -102,5 +102,7 @@ export function unread(report: Report): string | null {
 		return `the file could not be counted: awk ${n.awk}`;
 	if (n.first_soa !== 1)
 		return "the file does not begin with the zone's SOA";
+	if (n.last_soa !== 1)
+		return "the file does not end with the zone's SOA";
 	return null;
 }

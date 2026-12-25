@@ -170,6 +170,31 @@ test("the Container is stopped after four hours", async () => {
 	    .map((l) => l.missing), [["com"]]);
 });
 
+test("what was read is kept if the Container cannot be stopped",
+    async () => {
+	const fake = new Fake();
+	fake.results = report("museum") + report("com") + DONE;
+	await fake.hour();
+	fake.stuck = true;
+	await fake.minute();
+	assert.equal(fake.stops, 1);
+	assert.equal(fake.state!.run, null);
+	assert.equal(fake.state!.zones.com!.read, true);
+	assert.deepEqual(fake.said("the Container did not stop cleanly")
+	    .map((l) => l.why), ["Error: Network connection lost."]);
+
+	// It is told again each minute until it stops, then no more.
+	await fake.minute();
+	assert.equal(fake.stops, 2);
+	fake.stuck = false;
+	await fake.minute();
+	assert.equal(fake.running, false);
+	await fake.minute();
+	assert.equal(fake.stops, 3);
+	assert.equal(fake.awake, false);
+	assert.equal(fake.said("read a zone").length, 2);
+});
+
 test("a Container that does not answer is asked again", async () => {
 	const fake = new Fake();
 	fake.results = null;
