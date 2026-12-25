@@ -13,6 +13,10 @@ In https://dash.cloudflare.com, **Compute**, **Workers & Pages**,
 **Create application**, **Start with Hello World!**, named exactly
 `matuku`. The first deploy from GitHub replaces its code.
 
+The site's address is a custom domain on this Worker: **Settings**,
+**Domains & Routes**, **Add**, **Custom domain**, `tldparams.org`, which
+has to be a zone in the same account. Deploys leave it alone.
+
 ## 2. The CZDS username and password
 
 In the `matuku` Worker, **Settings**, **Variables and Secrets**, **Add**,

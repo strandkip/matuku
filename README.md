@@ -24,6 +24,9 @@ starts a Container that runs `curl | gzip -dc | awk` on each zone in
 turn. No zone is ever written to disk, and no name from one is kept or
 printed.
 
+The results will be at https://tldparams.org, which has nothing to show
+yet.
+
 ## What comes next
 
 1. Collecting every zone each day, a signed DNS answer as proof for each
