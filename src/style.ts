@@ -111,13 +111,15 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
   vertical-align: middle }
 .dots thead th { height: auto; padding: 0; font-weight: 600;
   scroll-margin: 160px 24px 0 }
-.dots thead a { display: flex; flex-direction: column; min-height: 44px;
-  justify-content: flex-end; padding: 0 2px 8px; color: inherit;
+.dots thead a { display: flex; align-items: flex-end; justify-content: center;
+  gap: 3px; min-height: 44px; padding: 0 2px 8px; color: inherit;
   text-decoration: none }
+.dots thead th:nth-child(1) a { justify-content: flex-start }
+.dots thead th:nth-child(2) a { justify-content: flex-end }
 .dots thead a:hover { text-decoration: underline }
 .dots thead [aria-sort] { color: var(--ink) }
-.dots thead [aria-sort] a::before { content: "▾"; line-height: 1 }
-.dots thead [aria-sort="ascending"] a::before { content: "▴" }
+.dots thead [aria-sort] a::after { content: "▾" }
+.dots thead [aria-sort="ascending"] a::after { content: "▴" }
 .dots th:nth-child(2) { width: 122px }
 .dots .n, .dots th:nth-child(2) { padding-right: 12px; text-align: right;
   font-variant-numeric: tabular-nums }
@@ -186,3 +188,8 @@ footer p { margin-top: 12px; max-width: 76ch }
   .cell small { font-size: 13px }
 }
 `;
+
+// Pages ask for the style sheet by this too, so that a new page never gets an
+// old one that a browser has kept.
+export const VERSION = [...STYLE].reduce((h, c) =>
+    Math.imul(h, 31) + c.codePointAt(0)! >>> 0, 0).toString(36);

@@ -27,6 +27,7 @@
 import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
+import { VERSION } from "./style.ts";
 import { ROOT } from "./transfers.ts";
 import { atTime, CONTACT, count, DRAFT, DRAFT_NAME, fromWhom, invitation,
     inWords, isCurrent, levels, LICENCE, many, METHOD, noData, offerOf,
@@ -83,7 +84,7 @@ ${p.fresh === undefined ? "" : `<meta http-equiv="refresh" content="${
 	    p.fresh}">
 `}<title>${esc(p.title)}</title>
 <link rel="icon" type="image/svg+xml" href="/gull.svg">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?${VERSION}">
 <link rel="alternate" type="text/plain" href="${p.path}.txt">
 </head>
 <body${p.front ? ` class="front"` : ""}>
@@ -194,19 +195,19 @@ export const FIRST_VIEW: View = { sort: "domains", other: false, page: 1 };
 // The view that a query asks for. What makes no sense is left out.
 export function viewOf(query: URLSearchParams): View {
 	const m = /^(-?)(tld|domains|denied|[ad]\d{1,3})$/
-	    .exec(query.get("sort") ?? "");
+	    .exec(query.get("by") ?? "");
 	const n = /^[1-9]\d{0,4}$/.exec(query.get("page") ?? "");
 	return { ...(m === null ? FIRST_VIEW : { sort: m[2]!,
 	    other: m[1] !== "" }), page: n === null ? 1 : Number(n[0]) };
 }
 
-// The fragment is the column, so that it is in sight on a narrow screen.
+// The fragment is the column, so that it is in sight on a narrow screen. Each
+// link says what to sort by, even the usual one, and calls it "by" and not
+// "sort", since for an hour on 25 December 2026 Cloudflare told browsers to
+// keep the wrong pages for four hours, under / and under "sort".
 function viewPath(v: View): string {
-	const query = [
-	    ...(v.sort === FIRST_VIEW.sort && !v.other ? [] :
-		[`sort=${v.other ? "-" : ""}${v.sort}`]),
-	    ...(v.page === 1 ? [] : [`page=${v.page}`])].join("&amp;");
-	return `/${query === "" ? "" : `?${query}`}#by-${v.sort}`;
+	return `/?by=${v.other ? "-" : ""}${v.sort}${
+	    v.page === 1 ? "" : `&amp;page=${v.page}`}#by-${v.sort}`;
 }
 
 // A row for the root zone, and one for each TLD on the page, with a dot for
