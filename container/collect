@@ -35,6 +35,9 @@
 # ZONE|SERVER,SERVER|ALGORITHM:KEY:SECRET, the last part empty for a zone
 # that needs no key. The servers are tried in order until one gives the
 # whole zone. "." is the root zone.
+# BELOW, which may be missing, is a list of zones below a TLD, separated by
+# white space, such as "org.ee edu.ee": their records in the TLD's zone are
+# left out of what is counted.
 # MATUKU_OUT is the directory for the results, by default /var/matuku;
 # MATUKU_IDLE is how many seconds to wait at the end, by default 900, for
 # the Worker to read them and stop the Container.

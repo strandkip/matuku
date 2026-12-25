@@ -39,7 +39,7 @@ test("a zone that is not directly below its TLD is refused", () => {
 	assert.equal(belowVariable([good]), "org.ee lib.ee");
 	for (const bad of [{ zones: [] }, { zones: ["org.uk"] }, { by: "" },
 	    { zones: ["ee"] }, { zones: ["a.org.ee"] }, { zones: ["o g.ee"] },
-	    { zones: ["org.ee", ".ee"] }]) {
+	    { zones: ["org.ee", ".ee"] }, { tld: "" }, { tld: "e" }]) {
 		assert.notEqual(wrongBelow({ ...good, ...bad }), null,
 		    JSON.stringify(bad));
 		assert.equal(belowVariable([{ ...good, ...bad }]), "");

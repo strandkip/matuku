@@ -50,7 +50,7 @@ function isoctet(s)
 
 BEGIN {
 	apex = zone == "." ? "." : zone "."
-	n = split(below, list, " ")
+	n = split(tolower(below), list, " ")
 	for (i = 1; i <= n; i++)
 		if (substr(list[i], length(list[i]) - length(zone)) == "." zone) {
 			skip[list[i] "."] = 1
@@ -79,6 +79,7 @@ NF < 5 || ($3 != "IN" && $3 != "in") || $2 !~ /^[0-9]+$/ {
 	type = $4
 }
 
+# These go before a DS is looked at: what is not counted is not checked.
 skipping && type ~ /^(NS|ns|DS|ds)$/ && (tolower(owner) in skip) {
 	next
 }

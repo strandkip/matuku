@@ -124,10 +124,11 @@ is "$(value delegations) $(value signed) $(value first_soa)" '4 3 1' \
 for case in cat 'tr [:lower:] [:upper:]'
 do
   $case <"$tmp/example" | $AWK -v zone=example \
-      -v below='one.other dup.example one.exampl' -f container/zone.awk \
+      -v below='one.other Dup.Example example one.exampl' -f container/zone.awk \
       >"$tmp/counted"
-  is "$(value delegations) $(value signed) $(grep -c '^pair.*8	2' "$tmp/counted")" \
-      '3 2 0' "a zone below that names are registered in is not counted ($case)"
+  is "$(value delegations) $(value signed) $(grep -c '^pair.*8	2' "$tmp/counted") $(
+      grep -ci 'dup\.example' "$tmp/counted")" \
+      '3 2 0 0' "a zone below that names are registered in is not counted ($case)"
 done
 
 zone | count example >/dev/null
