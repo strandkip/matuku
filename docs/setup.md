@@ -78,8 +78,8 @@ with **New repository secret**:
 
 Merge the pull request. Under the repository's **Actions** tab, the
 **CI** run's **test** job runs, then **deploy**, which applies the
-database's schema, builds the Container's image and sends it to Cloudflare. The first time can take
-several minutes.
+database's schema, builds the Container's image and sends it to
+Cloudflare. The first time can take several minutes.
 
 ## 7. Watch it work
 

@@ -26,7 +26,7 @@
 		{
 			"binding": "DB",
 			"database_name": "matuku",
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "b3f8943f-4667-48d0-a41b-a936f194d48a",
 			"migrations_dir": "migrations"
 		}
 	],
