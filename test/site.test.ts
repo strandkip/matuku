@@ -195,8 +195,12 @@ test("the table of TLDs is sorted by any heading, either way", async () => {
 	const order = async (sort: string) =>
 	    (await listed(get, `/?sort=${sort}`)).tlds.join(" ");
 	const largest = "big aa zz com museum org";
-	for (const sort of ["domains", "", "nonsense", "a999", "<b>"])
-		assert.equal(await order(sort), largest, sort);
+	for (const sort of ["domains", "", "nonsense", "a999", "-a999",
+	    "<b>"]) {
+		const { table, tlds } = await listed(get, `/?sort=${sort}`);
+		assert.equal(tlds.join(" "), largest, sort);
+		assert.match(table, /id="by-domains" aria-sort="desc/, sort);
+	}
 	assert.equal((await listed(get, "/")).tlds.join(" "), largest);
 	// ORG has never been read, and so is last whichever way it is.
 	assert.equal(await order("-domains"), "com museum zz aa big org");

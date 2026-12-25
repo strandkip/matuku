@@ -211,7 +211,7 @@ function viewPath(v: View): string {
 
 // A row for the root zone, and one for each TLD on the page, with a dot for
 // each value seen in it.
-function dots(data: Data, view: View): string {
+function dots(data: Data, asked: View): string {
 	const algorithms = data.registries.accepted("algorithms");
 	const digests = data.registries.accepted("digests");
 	const [pq, others] = [true, false].map((q) => algorithms.filter(
@@ -232,6 +232,9 @@ function dots(data: Data, view: View): string {
 			denied.set(s.tld, (denied.get(s.tld) ?? 0) + 1);
 	}
 	const id = (v: Value) => `${v.which[0]}${v.value}`;
+	// A value with no column is nothing to sort by.
+	const view = ["tld", "domains", "denied", ...columns.map(([v]) => id(v))]
+	    .includes(asked.sort) ? asked : FIRST_VIEW;
 	const heading = (sort: string, label: string, title = "") => {
 		const on = view.sort === sort;
 		// Names are sorted upwards first, and everything else downwards.
