@@ -57,6 +57,15 @@ input { width: 180px; padding: 0 12px; font-size: 18px; color: var(--ink);
   border: 1px solid var(--rule); background: #fff }
 button { padding: 0 20px; border: 0; font-weight: 600; color: #fff;
   background: var(--navy); cursor: pointer }
+.filter { gap: 8px 24px }
+.filter fieldset { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0;
+  padding: 0; border: 0 }
+.filter legend { padding: 0; font-size: 14px; color: var(--dim) }
+.filter fieldset label { flex-direction: row; align-items: center; gap: 8px;
+  min-height: 44px; font-size: 16px; color: var(--ink); cursor: pointer }
+.filter [type=checkbox] { width: 20px; height: 20px; margin: 0; padding: 0;
+  accent-color: var(--navy) }
+.filter > a { line-height: 44px }
 .title { display: flex; flex-wrap: wrap; align-items: baseline;
   justify-content: space-between; gap: 8px 32px; margin-top: 40px }
 .title h1 { font-size: clamp(36px, 9vw, 72px); line-height: 1;
@@ -170,10 +179,11 @@ nav p { padding: 0 8px; font-variant-numeric: tabular-nums }
   border: 2px solid var(--navy); border-radius: 50%; background: #fff;
   overflow: hidden; text-indent: 100vw; white-space: nowrap;
   forced-color-adjust: none }
-.dots u i, .key u i { position: absolute; inset: 3px; width: 10px;
-  height: 10px }
+.dots u i, .key u i, .dots s i, .key s i { position: absolute; inset: 3px;
+  width: 10px; height: 10px }
 .dots s, .key s { border-color: var(--rule);
   background: linear-gradient(135deg, #fff 45%, var(--rule) 45% 55%, #fff 55%) }
+.dots s i, .key s i { inset: 4px; width: 8px; height: 8px }
 .gap { width: 100%; height: 14px; border-radius: 3px;
   background: repeating-linear-gradient(135deg, #c9d3da 0 2px,
     transparent 2px 6px) }

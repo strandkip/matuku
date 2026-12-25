@@ -27,6 +27,7 @@
 
 import { dayOf } from "./offers.ts";
 import { FIRST_HOUR, MAX_RUN } from "./run.ts";
+import { TLD_TYPES } from "./tlds.ts";
 import { ROOT } from "./transfers.ts";
 import type { Source } from "./report.ts";
 import { STATEMENTS, type Statement } from "./statements.ts";
@@ -55,6 +56,17 @@ export interface Sighting extends Pair {
 	first: string;
 	last: string;
 	delegations: number;
+}
+
+// What kind a TLD is, by IANA's root zone database. Special ones are neither
+// ccTLDs nor gTLDs: arpa, and the root zone itself. src/tlds.ts has only what
+// the names get wrong.
+export function typeOf(tld: string): "cc" | "g" | "special" {
+	if (tld === ROOT)
+		return "special";
+	const type = Object.hasOwn(TLD_TYPES, tld) ? TLD_TYPES[tld] :
+	    /^[a-z]{2}$/.test(tld) ? "cc" : "generic";
+	return type === "cc" ? "cc" : type === "generic" ? "g" : "special";
 }
 
 export interface Tld {

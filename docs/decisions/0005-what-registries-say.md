@@ -29,7 +29,7 @@ ourselves.
 **What is shown.** In the front page's table a ring means that the
 registry says so, a dot that we have seen it, and a dot in a ring both.
 A ring struck through means that the registry says it no longer accepts
-the value; if we have seen it too, there is only the dot. Where there is
+the value, with a dot in it if we have seen it too. Where there is
 none of these and we have not read the zone, the table says "no
 information", which would be untrue of a value that the registry has
 spoken of. The TLD's page has a section called "What the registry says",

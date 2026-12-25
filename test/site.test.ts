@@ -22,7 +22,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { answerKept, type Kept } from "../src/cache.ts";
+import { answerKept, keyOf, type Kept } from "../src/cache.ts";
+import { typeOf } from "../src/data.ts";
 import { parseRegistry, type Entry, type Registry } from "../src/iana.ts";
 import { NO_OFFERS, update } from "../src/offers.ts";
 import { parseResults } from "../src/report.ts";
@@ -206,10 +207,11 @@ test("the table of TLDs is sorted by any heading, either way", async () => {
 		assert.match(table, /id="by-domains" aria-sort="desc/, sort);
 	}
 	assert.equal((await listed(get, "/")).tlds.join(" "), largest);
-	// ORG has never been read, and so is last whichever way it is.
+	// ORG has never been read, and so is last whichever way it is,
+	// except in order of name.
 	assert.equal(await order("-domains"), "com museum zz aa big org");
-	assert.equal(await order("tld"), "aa big com museum zz org");
-	assert.equal(await order("-tld"), "zz museum com big aa org");
+	assert.equal(await order("tld"), "aa big com museum org zz");
+	assert.equal(await order("-tld"), "zz org museum com big aa");
 	assert.equal(await order("a13"), "aa zz com museum big org");
 	assert.equal(await order("-a13"), "big aa zz com museum org");
 	assert.equal(await order("d2"), largest);
@@ -258,8 +260,8 @@ test("what a registry says is shown apart from what is seen", async () => {
 	assert.match(com.a253!, /^<u>the registry says so</);
 	assert.match(com.a18!, /^<i>/);
 	assert.match(com.a5!, /^<s>the registry says no longer</);
-	// Seen is seen, whatever the registry says now.
-	assert.match(com.a8!, /^<i>/);
+	// Seen is seen, but the registry says otherwise now.
+	assert.match(com.a8!, /^<s><i>seen, but the registry says no longer</);
 	assert.match(com.a19!, /^<b>/);
 	const nl = await cells("/?by=a19", "nl");
 	assert.match(nl.a19!, /^<u>the/);
@@ -305,6 +307,90 @@ test("what a registry says is shown apart from what is seen", async () => {
 	    /say they accept it: nl\./);
 });
 
+test("the table can be cut down to some of the TLDs", async () => {
+	const statements: Statement[] = [{ tlds: ["nl", "com"], by: "R",
+	    kind: "documentation", title: "T", url: "https://registry.example/",
+	    checked: "2026-12-25", quotation: "Q",
+	    accepts: { algorithms: [13], digests: [] } }];
+	const { get, store } = await make({ statements });
+	await store.everyTld("2026-12-27", manyTlds("com", "nl", "org", "arpa",
+	    "co", "xn--p1ai", "xn--ses554g"));
+	await store.readings("2026-12-27", parseResults(report(".")).reports);
+	const show = async (query: string) => {
+		const { table, tlds } = await listed(get, `/?by=tld&${query}`);
+		return [...(rowOf(table, "Root zone") === "" ? [] : ["."]),
+		    ...tlds.filter((t) => !/^t\d/.test(t!))].join(" ");
+	};
+	assert.equal(await show("type=cc"), "co nl xn--p1ai");
+	assert.equal(await show("name=co"), "co com");
+	assert.equal(await show("name=co&type=g"), "com");
+	assert.equal(await show("name=co&type=g&type=cc&type="), "co com");
+	assert.equal(await show("name=.COM"), "com");
+	assert.equal(await show("name=%D1%80%D1%84"), "xn--p1ai");
+	assert.equal(await show("name=ses554&type=g"), "xn--ses554g");
+	// ARPA and the root zone are the special ones, as a test TLD would be.
+	assert.equal(typeOf("xn--0zwm56d"), "special");
+	assert.equal(await show("type=special"), ". arpa");
+	assert.equal(await show("type=special&info=none"), "arpa");
+	assert.equal(await show("name=arpa"), "arpa");
+	assert.equal(await show("name=arpa&type=g&type=cc"), "");
+	// A box shows what has it, whatever else it has.
+	assert.equal(await show("info=zone"), ". com museum");
+	assert.equal(await show("info=registry"), "com nl");
+	assert.equal(await show("info=registry&info=zone"), ". com museum nl");
+	assert.equal(await show("info=none&name=o"), "co org");
+	assert.equal(await show("info=none&type=cc"), "co xn--p1ai");
+	// Nothing ticked is nothing shown.
+	assert.equal(await show("type="), "");
+	assert.equal(await show("info="), "");
+	for (const none of ["type=", "info=", "type=&info="])
+		assert.match(await get(`/?${none}`),
+		    /<p>No TLD is of the kinds ticked\.<\/p>/);
+	assert.match(await get("/?type=special&info=zone"), /<p>No TLDs<\/p>/);
+	assert.match(await get("/?type=special"), /<p>1 to 1 of 1 TLD<\/p>/);
+
+	// The choice and the order each keep the other, page by page.
+	const boxes = (html: string) => [...html.matchAll(
+	    /type="checkbox" name="(\w+)" value="(\w+)"( checked)?>/g)]
+	    .map((m) => `${m[1]} ${m[2]}${m[3] ?? ""}`).join(", ");
+	const page = await get("/?by=-tld&type=g&name=t");
+	assert.match(page, /name="by" value="-tld"/);
+	assert.equal(boxes(page), "type cc, type g checked, type special, " +
+	    "info zone checked, info registry checked, info none checked");
+	assert.match(page, /name="name" value="t"/);
+	assert.match(page, /href="\/\?by=domains&#38;type=g&#38;name=t#by-domains"/);
+	assert.match(page, /href="\/\?by=-tld&#38;type=g&#38;name=t&#38;page=2#by-tld" rel="next"/);
+	assert.match(page, /href="\/\?by=-tld#by-tld">Show all/);
+	const plain = await get("/");
+	assert.equal(boxes(plain).match(/ checked/g)?.length, 6);
+	assert.equal(boxes(await get("/?type=")).match(/ checked/g)?.length, 3);
+	// So that a form with nothing ticked is not taken for no form at all.
+	assert.match(plain, /type="hidden" name="type" value="">[^]*type="hidden" name="info" value="">/);
+	assert.doesNotMatch(plain, /Show all/);
+	assert.match(plain, /Every TLD, whether/);
+	assert.match(page, /Only some of the TLDs/);
+	// Part of a name in its own script is no part of its A-label.
+	assert.match(await get("/?name=%D1%84"),
+	    /There is no such TLD\. A name in its own\nscript has to be the whole/);
+
+	const none = await get("/?name=%22%3E%3Cb%3E%20%3F%C3%A9");
+	assert.match(none, /There is no such TLD/);
+	assert.doesNotMatch(none, /"><b>/);
+});
+
+test("the cache tells apart what the front page tells apart", () => {
+	const key = (query: string) => keyOf(
+	    new URL(`https://tldparams.org/?${query}`));
+	const all = ["", "by=tld", "by=-tld", "page=2", "type=cc", "type=g",
+	    "type=cc&type=g", "type=", "info=zone", "info=", "name=co"];
+	assert.equal(new Set(all.map(key)).size, all.length);
+	for (const same of ["type=special&type=&type=cc&type=g", "name=", "x=1",
+	    "by=no", "page=1", "name=.",
+	    "info=zone&info=none&info=registry&type=g&type=cc&type=special"])
+		assert.equal(key(same), key(""), same);
+	assert.equal(key("name=CO&type=cc"), key("type=cc&type=cc&name=co."));
+});
+
 test("a TLD has a row and a page even if we have no zone data", async () => {
 	const { get, ask, store } = await make();
 	await store.everyTld("2026-12-26", manyTlds("com", "gone", "nl", "org"));
@@ -312,7 +398,7 @@ test("a TLD has a row and a page even if we have no zone data", async () => {
 	assert.equal((await ask("/ds/tld/gone")).status, 404);
 	// Those, and MUSEUM, which was offered once.
 	const { table, tlds } = await listed(get, "/?by=tld&page=1");
-	assert.match(table, / of 1,004<\/p>/);
+	assert.match(table, / of 1,004 TLDs<\/p>/);
 	assert.deepEqual(tlds.slice(0, 4), ["com", "museum", "nl", "org"]);
 	assert.match(rowOf(table, ">nl<"),
 	    /<td class="n"><td><span class="gap"[^]*no information/);
@@ -346,15 +432,15 @@ test("the table of TLDs comes a page at a time", async () => {
 	    [3, "51 to 60"]] as const) {
 		const { table, tlds } = await listed(get,
 		    `/?by=tld&page=${page}`);
-		assert.match(table, new RegExp(`<p>${words} of 60</p>`));
+		assert.match(table, new RegExp(`<p>${words} of 60 TLDs</p>`));
 		all.push(...tlds as string[]);
 	}
-	assert.deepEqual(all, ["com", "museum", ...more, "org"]);
+	assert.deepEqual(all, ["com", "museum", "org", ...more]);
 	const first = (await listed(get, "/")).table;
 	assert.match(first, /<span>First<\/span><span>Previous<\/span>/);
-	assert.match(first, /href="\/\?by=domains&amp;page=2#by-domains" rel="next">Next<\/a><a href="\/\?by=domains&amp;page=3#by-domains">Last</);
+	assert.match(first, /href="\/\?by=domains&#38;page=2#by-domains" rel="next">Next<\/a><a href="\/\?by=domains&#38;page=3#by-domains">Last</);
 	const last = (await listed(get, "/?by=-tld&page=3")).table;
-	assert.match(last, /href="\/\?by=-tld#by-tld">First<\/a><a href="\/\?by=-tld&amp;page=2#by-tld" rel="prev">Previous</);
+	assert.match(last, /href="\/\?by=-tld#by-tld">First<\/a><a href="\/\?by=-tld&#38;page=2#by-tld" rel="prev">Previous</);
 	assert.match(last, /<span>Next<\/span><span>Last<\/span>/);
 	// Another heading begins again at the first page.
 	assert.match(last, /href="\/\?by=a13#by-a13"/);
@@ -478,6 +564,7 @@ test("zones we transfer have pages, and the root zone is not a TLD",
 
 	await store.proofs([{ ...proof(Date.parse("2026-12-27T08:00:00Z")),
 	    tld: "." }]);
+	assert.equal(rowOf(await get("/?type=g"), "Root zone"), "");
 	assert.match(await get("/ds/root"), /href="\/ds\/root\/proof\/13-2"/);
 	assert.match(await get("/ds/root/proof/13-2"),
 	    /href="\/ds\/root\/proof\/13-2\/latest\.json"/);
