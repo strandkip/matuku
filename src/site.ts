@@ -59,6 +59,9 @@ const HEADERS = {
 	"X-Content-Type-Options": "nosniff",
 };
 
+// How long a page may be kept.
+export const MAX_AGE = "public, max-age=300";
+
 const TYPES = { html: "text/html; charset=utf-8",
     txt: "text/plain; charset=utf-8", json: "application/json" };
 type Form = keyof typeof TYPES;
@@ -92,7 +95,7 @@ function reply(body: string, form: Form, more: Record<string, string> = {},
     status = 200): Response {
 	return new Response(body, { status, headers: { ...HEADERS,
 	    "Content-Type": TYPES[form],
-	    "Cache-Control": "public, max-age=300",
+	    "Cache-Control": MAX_AGE,
 	    ...(form === "json" ? { "Access-Control-Allow-Origin": "*" } : {}),
 	    ...more } });
 }
