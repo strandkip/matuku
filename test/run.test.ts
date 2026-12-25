@@ -129,6 +129,9 @@ test("a zone to transfer that is new is read the same day, once",
 	fake.transfers.push({ ...t, zone: "." }, { ...t, zone: "com" });
 	await hour(report(".") + DONE);
 	assert.deepEqual(fake.started[1], { TRANSFERS: ".|192.0.2.1|" });
+	// Each hour says that ch still waits.
+	assert.equal(fake.said("some transfers wait for their secrets").length,
+	    3);
 	fake.secrets = { TSIG_CH: "c2VjcmV0" };
 	await hour(report("ch", { kdig: "1" }) + DONE);
 	assert.deepEqual(fake.started[2],
