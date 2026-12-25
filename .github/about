@@ -5,9 +5,9 @@
 rank: 85
 description: Which DS algorithms and digest types each TLD's registry accepts, with dated evidence from zone files, the DNS and the registries themselves.
 state: new
-note: reads every zone each day, no site yet
+note: gathers evidence every day, no site yet
 agents: An observatory of the DS parameters (algorithm and digest type)
 agents: that TLD registries accept. So far, it reads every zone that
-agents: ICANN's CZDS offers in a Cloudflare Container each day, and keeps
-agents: the totals; signed DNS answers as proof, statements from registry
-agents: operators, pages and JSON are planned.
+agents: ICANN's CZDS offers in a Cloudflare Container each day, keeps the
+agents: totals, and proves each pair it finds with a signed DNS answer;
+agents: statements from registry operators, pages and JSON are planned.

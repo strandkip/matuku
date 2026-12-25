@@ -31,11 +31,20 @@ export interface Pair {
 	delegations: number;
 }
 
+// A few names with a DS of a pair, for src/proof.ts to look up. They must
+// never be logged, nor stored, except the one that proves the pair.
+export interface Candidates {
+	algorithm: number;
+	digestType: number;
+	names: string[];
+}
+
 export interface Report {
 	zone: string;
 	numbers: Record<string, number>;
 	modified: string | null;
 	pairs: Pair[];
+	candidates: Candidates[];
 }
 
 export interface Results {
@@ -60,7 +69,7 @@ export function parseResults(text: string): Results {
 		const value = values[0] ?? "";
 		if (key === "zone") {
 			report = { zone: value, numbers: {}, modified: null,
-			    pairs: [] };
+			    pairs: [], candidates: [] };
 		} else if (key === "done") {
 			results.done = true;
 		} else if (key === "cpu") {
@@ -80,6 +89,10 @@ export function parseResults(text: string): Results {
 			    values.map(Number);
 			report.pairs.push({ algorithm: algorithm!,
 			    digestType: digestType!, delegations: delegations! });
+		} else if (key === "names") {
+			const [algorithm, digestType, ...names] = values;
+			report.candidates.push({ algorithm: Number(algorithm),
+			    digestType: Number(digestType), names });
 		} else if (NUMBERS.has(key) && /^\d+(\.\d+)?$/.test(value)) {
 			report.numbers[key] = Number(value);
 		}

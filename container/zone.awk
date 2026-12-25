@@ -26,8 +26,10 @@
 # The input is one record a line with every field present, as CZDS
 # files are: owner, TTL, class, type, RDATA. All the records of one
 # owner and type come together. The output is lines of
-# "key<TAB>value", and "pair<TAB>algorithm<TAB>digest type<TAB>count";
-# no name from the zone is ever printed.
+# "key<TAB>value"; "pair<TAB>algorithm<TAB>digest type<TAB>count"; and
+# "names<TAB>algorithm<TAB>digest type", then up to eight names with that
+# pair, for the Worker to look up in the DNS and forget. No other name is
+# printed.
 #
 # Three keys say whether the file is as described, so that the counts
 # can be believed: odd_lines, lines not in that form; odd_ds, DS records
@@ -90,7 +92,8 @@ type == "DS" || type == "ds" {
 	pair = ($6 + 0) "\t" ($7 + 0)
 	if (seen[pair] != owner) {
 		seen[pair] = owner
-		count[pair]++
+		if (++count[pair] <= 8)
+			names[pair] = names[pair] "\t" owner
 	}
 	next
 }
@@ -118,6 +121,8 @@ END {
 		printf "serial\t%s\n", serial
 	printf "delegations\t%.0f\n", delegations
 	printf "signed\t%.0f\n", signed
-	for (pair in count)
+	for (pair in count) {
 		printf "pair\t%s\t%.0f\n", pair, count[pair]
+		printf "names\t%s%s\n", pair, names[pair]
+	}
 }
