@@ -37,7 +37,7 @@ test("the front page says what is coming, without JavaScript", async () => {
 	    /^default-src 'none'/);
 	assert.match(text, /There is nothing to see yet/);
 	assert.match(text, /github\.com\/strandkip\/matuku/);
-	assert.match(text, /The gull\?[^]*dressed as a matuku/);
+	assert.match(text, /This gull is dressed as a matuku/);
 	assert.doesNotMatch(text, /<script/i);
 });
 

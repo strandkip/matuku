@@ -22,6 +22,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TrustAnchor } from "../src/dns/registry.ts";
+import type { Transport } from "../src/dns/query.ts";
 import { decodeMessage } from "../src/dns/wire.ts";
 import { proveAll, Prover, RESOLVER } from "../src/proof.ts";
 import type { Candidates, Report } from "../src/report.ts";
@@ -219,17 +220,34 @@ test("the first proof and the latest are kept, and no other name",
 	    { zone: "example", pairs: ["7/1"] }]);
 });
 
-test("a name in an error is not logged", async () => {
+test("no error's message is logged, since it might quote a name",
+    async () => {
 	const { t, anchors } = await make();
-	const logs: any[] = [];
-	const store = { proven: async () => new Map([["example",
-	    new Map([["8/2", "one.example"]])]]),
-	    proofs: async () => { throw new Error(
-		"cannot keep One.example., nor two.example"); } };
-	await proveAll(t, store as any, [asReport("example",
-	    [want(8, 2, "TWO.example.")])], (_, d) => logs.push(d), anchors);
-	assert.deepEqual(logs, [{ zone: "example", why:
-	    "error: cannot keep (a name)., nor (a name)" }]);
+	const logs: unknown[] = [];
+	const run = (t: Transport, proofs: () => Promise<void>) => proveAll(t,
+	    { proven: async () => new Map(), proofs } as any,
+	    [asReport("example", [want(8, 2, "one.example")])],
+	    (...l) => logs.push(l), anchors);
+	const fail = async () => { throw new RangeError("other.example"); };
+	await run(t, fail);
+	await run({ ...t, doh: fail }, async () => {});
+	assert.deepEqual(logs, [
+	    ["could not keep proofs", { zone: "example", why: "RangeError" }],
+	    ["no proof", { zone: "example", why: "RangeError" }]]);
+});
+
+test("a TLD's keys come from the resolver if its server fails to give them",
+    async () => {
+	const { prover, t } = await make();
+	const many = t.tcpMany!;
+	t.tcpMany = async (a, port, queries, ms) => (await many(a, port,
+	    queries, ms)).map((r, i) => decodeMessage(queries[i]!)
+		.question[0]!.type === T.DNSKEY ? new Error("late") : r);
+	const { proofs } = await prover.prove("example",
+	    [want(8, 2, "one.example")], NONE);
+	assert.equal(proofs[0]!.verdict, "valid");
+	assert.deepEqual(proofs[0]!.answers.slice(0, 2).map((a) => a.server),
+	    [SERVER, RESOLVER]);
 });
 
 test("TLDs with a pair never proved go first", async () => {

@@ -76,7 +76,8 @@ export interface Proof {
 
 export type Verdict = "valid" | "unsupported";
 
-// Why a chain or an answer does not prove anything.
+// Why a chain or an answer does not prove anything. The message is logged,
+// so it is always one of ours, and never has a name or another error's words.
 class NoProof extends Error {
 }
 
@@ -120,8 +121,11 @@ export class Prover {
 			if (keys === null)
 				asked.unshift([tld, DNSKEY_TYPE]);
 			const answers = await this.ask(servers, asked);
-			if (keys === null)
-				keys = await this.keys(tld, answers.shift()!);
+			if (keys === null) {
+				const own = answers.shift()!;
+				keys = await this.keys(tld, own instanceof Error ?
+				    await this.resolve(tld, DNSKEY_TYPE) : own);
+			}
 			const next: typeof left = [];
 			for (const [j, w] of left.entries()) {
 				try {
@@ -327,13 +331,17 @@ export async function proveAll(t: Transport, store: Store,
 			try {
 				const { proofs, failed } = await prover.prove(zone,
 				    candidates, previous.get(zone) ?? new Map());
-				await store.proofs(proofs);
+				try {
+					await store.proofs(proofs);
+				} catch (e) {
+					log("could not keep proofs",
+					    { zone, why: kind(e) });
+				}
 				if (failed.length > 0)
 					log("no proof", { zone, pairs: failed });
 			} catch (e) {
-				log("no proof", { zone, why: without(String(e),
-				    [...candidates.flatMap((c) => c.names),
-				    ...previous.get(zone)?.values() ?? []]) });
+				log("no proof", { zone, why:
+				    e instanceof NoProof ? e.message : kind(e) });
 			}
 		}
 	};
@@ -342,12 +350,9 @@ export async function proveAll(t: Transport, store: Store,
 		log("no time for proofs", { zones: queue.length });
 }
 
-// An error's message without any of these names, which are not to be logged.
-function without(message: string, names: string[]): string {
-	return names.map(plain).filter((n) => n !== "")
-	    .sort((a, b) => b.length - a.length)
-	    .reduce((m, n) => m.replaceAll(n, "(a name)"),
-		message.toLowerCase());
+// What sort of error it is, since its message might quote a name.
+function kind(e: unknown): string {
+	return e instanceof Error ? e.constructor.name : typeof e;
 }
 
 interface Keys {
@@ -375,18 +380,18 @@ function text([name, type]: [string, number]): string {
 
 function read(answer: Received | Error): Message {
 	if (answer instanceof Error)
-		throw new NoProof(answer.message);
+		throw new NoProof("no answer");
 	try {
 		return decodeMessage(answer.response);
-	} catch (e) {
-		throw new NoProof(String(e));
+	} catch {
+		throw new NoProof("an answer that cannot be read");
 	}
 }
 
 function records(answer: Received, type: number): Message["answer"] {
 	const m = read(answer);
 	if (m.rcode !== 0)
-		throw new NoProof(`${answer.question}: RCODE ${m.rcode}`);
+		throw new NoProof(`RCODE ${m.rcode}`);
 	return m.answer.filter((r) => r.type === type && r.class === 1 &&
 	    r.malformed === undefined);
 }
@@ -395,7 +400,7 @@ function records(answer: Received, type: number): Message["answer"] {
 function rdatas(answer: Received | Error, name: Name, type: number):
     Uint8Array[] {
 	if (answer instanceof Error)
-		throw new NoProof(answer.message);
+		throw new NoProof("no answer");
 	return records(answer, type).filter((r) => r.wire !== undefined &&
 	    sameName(ownerOf(r), name)).map((r) => r.wire!);
 }
