@@ -1,6 +1,6 @@
 # Deploying matuku
 
-This takes matuku from nothing to the trial run, as korimako, kereru
+This takes matuku from nothing to collecting zones, as korimako, kereru
 and rootchanges went. It is done once. After that, every push to `main`
 that passes the tests is deployed by GitHub Actions.
 
@@ -34,7 +34,17 @@ Then **Deploy**. They go nowhere else: not into GitHub, nor into a chat.
 Secrets added in the dashboard survive wrangler's deploys. If the
 password changes, change it here too.
 
-## 3. The deploy token
+## 3. The bucket and the database
+
+In https://dash.cloudflare.com, under **Storage & databases**:
+
+- **R2 object storage**, **Create bucket**, named exactly `matuku`,
+  location automatic, storage class Standard. Leave public access off.
+- **D1 SQL database**, **Create database**, named exactly `matuku`. Its
+  page shows a **Database ID**, a UUID. It is not a secret: it goes into
+  `wrangler.jsonc` as `database_id`.
+
+## 4. The deploy token
 
 These are Cloudflare's
 [own steps](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)
@@ -45,47 +55,46 @@ as they were in December 2026.
 2. Name it `matuku GitHub Actions deploy`.
 3. Under **Policies**, **Start from scratch**, then **Start with an
    Account policy**, for the Strandkip account only.
-4. Set these two permissions, and no others:
+4. Set these four permissions, and no others:
    - **Workers Scripts**: Edit
    - **Containers**: Edit
+   - **D1**: Edit
+   - **Workers R2 Storage**: Edit
 5. Choose a **Token expiration**. When it expires, deploys fail until
    there is a new one.
 6. **Continue to summary**, check it, then **Create token**. Copy the
    token: it is shown once.
 
-## 4. The repository's secrets
+## 5. The repository's secrets
 
 At https://github.com/strandkip/matuku/settings/secrets/actions, add two
 with **New repository secret**:
 
-- `CLOUDFLARE_API_TOKEN`: the token from step 3.
+- `CLOUDFLARE_API_TOKEN`: the token from step 4.
 - `CLOUDFLARE_ACCOUNT_ID`: in Cloudflare's dashboard, press Cmd-K or
   Ctrl-K, type `Copy account ID`, and select the result.
 
-## 5. Merge, and watch it deploy
+## 6. Merge, and watch it deploy
 
 Merge the pull request. Under the repository's **Actions** tab, the
-**CI** run's **test** job runs, then **deploy**, which builds the
-Container's image and sends it to Cloudflare. The first time can take
-several minutes.
+**CI** run's **test** job runs, then **deploy**, which applies the
+database's schema, builds the Container's image and sends it to
+Cloudflare. The first time can take several minutes.
 
-## 6. Read the results
+## 7. Watch it work
 
 The Worker wakes at 17 minutes past each hour from 07:17 to 23:17 UTC,
 and does its day's work the first time it can. In the `matuku` Worker,
 open **Observability** (it may be called **Logs**). In order, expect:
 
-- `checked in`, with how many zones CZDS offers the account, and any
-  zone wanted for the trial that is not among them;
+- `checked in`, with how many zones CZDS offers the account, how many
+  are due to be read, and which have arrived and left;
 - `started the Container`;
-- `read a zone`, for `museum` within minutes, and for `com` perhaps an
-  hour later, with its counts;
-- `finished`, with the CPU time used.
+- `could not read a zone`, for each that could not be, and why;
+- `finished`, with how many zones were read, how many were not, and the
+  CPU time used.
 
 If it says `check-in failed`, it says why: HTTP 401 means that the
 username or password is wrong. It tries three times a day and then waits
 for the next, so as not to lock the account. A zone that could not be
-read is tried again a day later, three times in all. Once both zones have
-been read, it goes on checking in each day, and downloads nothing.
-
-The zones to read are `ZONES` in `wrangler.jsonc`.
+read is tried again a day later, and that day is a gap.

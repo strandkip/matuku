@@ -25,42 +25,54 @@
  * src/collector.ts gives it the real Container, storage and network, and
  * the tests give it made-up ones.
  *
- * Each day begins with a check-in: a new token, and the list of the
- * zones CZDS offers us. Nothing is downloaded without one. For now, in
- * the trial run, the only zones then downloaded are those in ZONES,
- * until each has been read once.
+ * Each day begins with IANA's registries, and then a check-in: a new
+ * token, and the list of the zones CZDS offers us. Nothing is downloaded
+ * without one. Then the Container reads every zone offered, one at a
+ * time, and what it counted is stored as it goes.
  */
 
-import { authenticate, CzdsError, offered, type Fetch } from "./czds.ts";
+import { authenticate, CzdsError, offered, USER_AGENT, type Fetch } from
+    "./czds.ts";
+import { IanaError, parseRegistry, REGISTRIES, type Which } from "./iana.ts";
 import { dayOf, NO_OFFERS, update, type Offers } from "./offers.ts";
-import { parseResults, unread, type Report } from "./report.ts";
+import { parseResults, unread } from "./report.ts";
+import type { Store } from "./store.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 // CZDS allows one download of a zone in 24 hours.
 export const BETWEEN_DOWNLOADS = 24 * HOUR;
+// The Container waits until a zone may be downloaded again, but not for
+// longer than this: a zone last tried later in the day than that is left
+// out, and is ready when the next day's run begins.
+export const MAX_WAIT = 5 * HOUR;
 // After telling the Container to stop, look again after this long. It
 // is longer than the time after which Cloudflare stops a Container that
 // has been left alone (INACTIVE in src/collector.ts), so that asking
 // again and again does not keep alive one that will not stop.
 export const AFTER_STOP = 15 * MINUTE;
 // The Container is stopped after this long, whatever it is doing.
-export const MAX_RUN = 4 * HOUR;
+export const MAX_RUN = 8 * HOUR;
 // Check-ins that fail in a day before we leave CZDS alone until the
 // next, so that a wrong password is not tried again and again.
 export const MAX_FAILURES = 3;
-// Times a zone is downloaded, on different days, before the trial gives
-// up on it.
-export const MAX_TRIES = 3;
+// Cloudflare refuses to start a Container with a variable of more than
+// 16,000 octets, its name included, so the zones are spread over several.
+export const MAX_VARIABLE = 15_000;
 
-export interface Zone {
-	// When it was last given to the Container to download.
-	tried: number;
-	tries: number;
-	read: boolean;
-	// The last report on it: counts, never names.
-	report: Report | null;
+const MAX_REGISTRY = 1024 * 1024;
+
+export interface Run {
+	// The day it is for.
+	day: string;
+	started: number;
+	zones: string[];
+	// The zones reported on, and how many of them were read whole.
+	reported: string[];
+	read: number;
+	// Lines of results already taken in.
+	lines: number;
 }
 
 export interface State {
@@ -69,8 +81,14 @@ export interface State {
 	checkedIn: boolean;
 	failures: number;
 	offers: Offers;
-	zones: Record<string, Zone>;
-	run: { started: number; zones: string[]; reported: string[] } | null;
+	// When each zone's last download began, or, if that is not known,
+	// the latest that it can have.
+	zones: Record<string, { tried: number }>;
+	run: Run | null;
+	// The last day on which IANA's registries were fetched.
+	registries?: string;
+	// Days whose files are still to be written.
+	unwritten?: string[];
 }
 
 export const NEW_STATE: State = {
@@ -81,32 +99,58 @@ export const NEW_STATE: State = {
 export interface World {
 	username: string | undefined;
 	password: string | undefined;
-	// The zones to read in the trial, in order.
-	wanted: string[];
 	fetch: Fetch;
 	now(): number;
 	load(): Promise<State | undefined>;
 	save(state: State): Promise<void>;
+	store: Store;
 	// Call minute() after this many milliseconds, and not before.
 	wake(after: number): Promise<void>;
 	log(message: string, details?: Record<string, unknown>): void;
 	container: {
 		running(): boolean;
 		start(env: Record<string, string>): Promise<void>;
-		results(): Promise<string>;
+		// What it has printed after this many lines.
+		results(after: number): Promise<string>;
 		stop(): Promise<void>;
 	};
 }
 
-// The wanted zones that are offered and may be downloaded now.
-export function due(state: State, wanted: string[], links: Map<string, string>,
-    now: number): string[] {
-	return wanted.filter((name) => {
-		const zone = state.zones[name];
-		return links.has(name) && (zone === undefined || (!zone.read &&
-		    zone.tries < MAX_TRIES &&
-		    now - zone.tried >= BETWEEN_DOWNLOADS));
-	});
+// A zone to download, not before a time in seconds.
+export interface Item {
+	zone: string;
+	when: number;
+	url: string;
+}
+
+// The zones to download today, the one that may be first, first.
+export function due(state: State, links: Map<string, string>, now: number):
+    Item[] {
+	return [...links].map(([zone, url]) => {
+		const tried = state.zones[zone]?.tried;
+		// Rounded up, so never a moment early.
+		return { zone, url, when: tried === undefined ? 0 :
+		    Math.ceil((tried + BETWEEN_DOWNLOADS) / 1000) };
+	}).filter((i) => i.when * 1000 <= now + MAX_WAIT)
+	    .sort((a, b) => a.when - b.when || (a.zone < b.zone ? -1 : 1));
+}
+
+// The items as the Container takes them: ZONES_0, ZONES_1 and so on.
+export function variables(items: Item[]): Record<string, string> {
+	const env: Record<string, string> = {};
+	let value = "";
+	let n = 0;
+	for (const { zone, when, url } of items) {
+		const item = `${zone}@${when}=${url}`;
+		if (value !== "" && value.length + 1 + item.length > MAX_VARIABLE) {
+			env[`ZONES_${n++}`] = value;
+			value = "";
+		}
+		value += (value === "" ? "" : " ") + item;
+	}
+	if (value !== "")
+		env[`ZONES_${n}`] = value;
+	return env;
 }
 
 // Called by the cron, hourly after CZDS's files are ready.
@@ -118,6 +162,14 @@ export async function hour(world: World): Promise<void> {
 	// A Container that has not stopped still has the last run's results.
 	if (state.run !== null || world.container.running())
 		return;
+	if (state.unwritten?.length) {
+		await files(world, state);
+		await world.save(state);
+	}
+	if (state.registries !== day && await registries(world)) {
+		state.registries = day;
+		await world.save(state);
+	}
 	if (state.day !== day) {
 		state.day = day;
 		state.checkedIn = false;
@@ -151,21 +203,17 @@ export async function hour(world: World): Promise<void> {
 	const { offers, change } = update(state.offers, day, links.keys());
 	state.offers = offers;
 	state.checkedIn = true;
-	// On the first day every zone has just arrived, which is no news.
-	world.log("checked in", { offered: links.size,
-	    ...(first ? {} : change),
-	    wantedButNotOffered: world.wanted.filter((z) => !links.has(z)) });
+	// Before the state: if it fails, the next hour checks in again.
+	await world.store.offered(day, now, offers);
 
-	const zones = due(state, world.wanted, links, now);
-	if (zones.length > 0) {
-		for (const name of zones) {
-			const zone = state.zones[name];
-			state.zones[name] = { tried: now,
-			    tries: (zone?.tries ?? 0) + 1, read: false,
-			    report: zone?.report ?? null };
-		}
-		state.run = { started: now, zones, reported: [] };
-	}
+	const items = due(state, links, now);
+	// On the first day every zone has just arrived, which is no news.
+	world.log("checked in", { offered: links.size, due: items.length,
+	    ...(first ? {} : change) });
+	if (items.length > 0)
+		state.run = { day, started: now,
+		    zones: items.map((i) => i.zone), reported: [], read: 0,
+		    lines: 0 };
 
 	// Saved before the Container starts: were it the other way about, a
 	// failure between the two could download a zone twice in a day.
@@ -173,9 +221,37 @@ export async function hour(world: World): Promise<void> {
 	if (state.run === null)
 		return;
 	await world.wake(MINUTE);
-	await world.container.start({ TOKEN: token,
-	    ZONES: zones.map((z) => `${z}=${links.get(z)}`).join(" ") });
-	world.log("started the Container", { zones });
+	await world.container.start({ TOKEN: token, ...variables(items) });
+	world.log("started the Container", { zones: items.length });
+}
+
+// Fetch IANA's registries. If that fails, the next hour tries again, and
+// the last ones stand.
+async function registries(world: World): Promise<boolean> {
+	try {
+		for (const which of Object.keys(REGISTRIES) as Which[]) {
+			const answer = await world.fetch(REGISTRIES[which].url, {
+				headers: { "User-Agent": USER_AGENT },
+				redirect: "manual",
+				signal: AbortSignal.timeout(60_000),
+			});
+			if (answer.status !== 200) {
+				await answer.body?.cancel();
+				throw new IanaError(
+				    `${which}: HTTP ${answer.status}`);
+			}
+			const xml = await answer.text();
+			if (xml.length > MAX_REGISTRY)
+				throw new IanaError(`${which}: too long`);
+			await world.store.registry(which, xml,
+			    parseRegistry(which, xml), world.now());
+		}
+		return true;
+	} catch (e) {
+		world.log("could not get IANA's registries",
+		    { why: String(e) });
+		return false;
+	}
 }
 
 // Called each minute while there is a run, and once after it.
@@ -196,26 +272,29 @@ export async function minute(world: World): Promise<void> {
 
 	if (running) {
 		try {
-			const results = parseResults(
-			    await world.container.results());
-			for (const report of results.reports)
-				take(world, state, run, report);
-			done = results.done;
-			if (done)
-				world.log("finished", { cpu: results.cpu });
-		} catch {
-			// It may be busy or still starting: ask again in a
-			// minute, or stop below if it has had its time.
-			world.log("the Container did not answer");
+			done = await take(world, state, run);
+		} catch (e) {
+			// The Container may be busy or still starting, or the
+			// store may be: ask for the same again in a minute, or
+			// stop below if it has had its time.
+			world.log("could not take in results", { why: String(e) });
 		}
 	}
 
 	if (!running || done || late) {
-		const missing = run.zones.filter(
-		    (z) => !run.reported.includes(z));
+		const reported = new Set(run.reported);
+		const missing = run.zones.filter((z) => !reported.has(z));
+		// Any of these may have been downloaded without our hearing of
+		// it, so none is tried again until a day from now.
+		for (const zone of missing)
+			state.zones[zone] = { tried: world.now() };
 		if (missing.length > 0)
 			world.log(late ? "stopped the Container: out of time" :
-			    "the Container stopped early", { missing });
+			    "the Container stopped early",
+			    { missing: missing.length,
+			    first: missing.slice(0, 10) });
+		state.unwritten = [...state.unwritten ?? [], run.day];
+		await files(world, state);
 		state.run = null;
 	}
 	// Saved before the Container is stopped: were stopping it to fail,
@@ -223,6 +302,49 @@ export async function minute(world: World): Promise<void> {
 	await world.save(state);
 	if (running && state.run === null)
 		await stop(world);
+}
+
+// Write the files of the days that want them. Those that cannot be written
+// are tried again by the next hour().
+async function files(world: World, state: State): Promise<void> {
+	const left: string[] = [];
+	for (const day of state.unwritten ?? []) {
+		try {
+			await world.store.finish(day);
+		} catch (e) {
+			world.log("could not write the day's file",
+			    { day, why: String(e) });
+			left.push(day);
+		}
+	}
+	state.unwritten = left;
+}
+
+// Take in what the Container has printed since the last time, and say
+// whether it has finished. The state changes only once it is all stored.
+async function take(world: World, state: State, run: Run): Promise<boolean> {
+	const results = parseResults(await world.container.results(run.lines));
+	const wanted = new Set(run.zones);
+	const reports = results.reports.filter((r) => wanted.has(r.zone));
+	await world.store.readings(run.day, reports);
+
+	run.lines += results.lines;
+	for (const report of reports) {
+		const why = unread(report);
+		const { started } = report.numbers;
+		state.zones[report.zone] = { tried: started === undefined ?
+		    world.now() : started * 1000 };
+		run.reported.push(report.zone);
+		if (why === null)
+			run.read++;
+		else
+			world.log("could not read a zone",
+			    { zone: report.zone, why });
+	}
+	if (results.done)
+		world.log("finished", { read: run.read,
+		    unread: run.reported.length - run.read, cpu: results.cpu });
+	return results.done;
 }
 
 // Stop the Container. If that fails, minute() tries again later.
@@ -234,23 +356,4 @@ async function stop(world: World): Promise<void> {
 		world.log("the Container did not stop cleanly",
 		    { why: String(e) });
 	}
-}
-
-// Take in a zone's report, once.
-function take(world: World, state: State, run: NonNullable<State["run"]>,
-    report: Report): void {
-	const zone = state.zones[report.zone];
-	if (zone === undefined || !run.zones.includes(report.zone) ||
-	    run.reported.includes(report.zone))
-		return;
-	run.reported.push(report.zone);
-	const why = unread(report);
-	zone.read = why === null;
-	zone.report = report;
-	world.log(why === null ? "read a zone" : "could not read a zone", {
-		zone: report.zone, ...(why === null ? {} : { why }),
-		...report.numbers, modified: report.modified,
-		pairs: Object.fromEntries(report.pairs.map((p) =>
-		    [`${p.algorithm}/${p.digestType}`, p.delegations])),
-	});
 }

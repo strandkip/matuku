@@ -20,7 +20,7 @@
  */
 
 /*
- * The Worker. Its cron runs the trial, which prints counts to its log.
+ * The Worker. Its cron collects the zones' totals each day.
  * Its one page says that there is nothing to see yet.
  */
 

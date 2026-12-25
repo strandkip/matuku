@@ -10,14 +10,12 @@ The matuku, or Australasian bittern, is more often detected than seen.
 
 ## What it does so far
 
-This is the trial run, and there is no site yet. Each day it asks CZDS,
-ICANN's Centralized Zone Data Service, for a new token and the list of
-the TLD zones the maintainer's account may download, and notes which
-have arrived and which have gone. Then it reads two zones, a small one
-and COM, once each, and prints counts to a log that only the maintainer
-can see: delegations, signed delegations, and how many use each pair of
-algorithm and digest type. That tells us how big COM is, how long it
-takes, and whether the files are in the form we expect.
+Each day it fetches IANA's registries of DNSSEC algorithms and digest
+types. Then it asks CZDS, ICANN's Centralized Zone Data Service, for a new
+token and the list of the TLD zones the maintainer's account may download,
+and notes which have arrived and which have gone. Then it reads every one
+of them, and keeps totals: delegations, signed delegations, and how many
+use each pair of algorithm and digest type.
 
 A Cloudflare Worker keeps the time and holds the CZDS credentials. It
 starts a Container that runs `curl | gzip -dc | awk` on each zone in
@@ -25,13 +23,15 @@ turn. No zone is ever written to disk, and no name from one is kept or
 printed.
 
 The results will be at https://tldparams.org, which has nothing to show
-yet.
+yet. It will judge what it finds by the rules proposed in
+[draft-jabley-regext-allowable-dnssec-parameters](https://datatracker.ietf.org/doc/draft-jabley-regext-allowable-dnssec-parameters/),
+applied to IANA's registries as they are that day.
 
 ## What comes next
 
-1. Collecting every zone each day, a signed DNS answer as proof for each
-   pair seen in each TLD, and pages: algorithms and digest types across
-   the TLDs, and each TLD at a glance.
+1. A signed DNS answer as proof for each pair seen in each TLD, and
+   pages: algorithms and digest types across the TLDs, and each TLD at a
+   glance.
 2. Statements from registry operators, such as an archived web page or
    an e-mail, added to this repository by pull request.
 3. Charts over time.
@@ -48,17 +48,17 @@ request.
 
 ## What is kept, and for how long
 
-The Worker's log is kept by Cloudflare for seven days. The Worker itself
-keeps two things until the first release replaces them: the last counts
-for each zone in the trial, each overwriting the one before; and, for
-each zone CZDS offers, the first and last day of each time it was on the
-list, which grows only when a zone leaves and comes back. Nothing else
-is kept
+The Worker's log, which holds only counts, errors and the names of TLDs,
+is kept by Cloudflare for seven days. These are kept for good, since the
+history is what the site is for: the days on which each zone was offered;
+for each zone and day, whether it was read, its totals, and its file's
+size, date and serial; and each version of IANA's two registries. All of
+it together grows by about 10,000 short rows a day
 ([decision 0003](docs/decisions/0003-what-we-take-from-czds.md)).
 
 ## Building and testing
 
-`make test` runs the tests, which need Node.js 22.6 or later, a POSIX
+`make test` runs the tests, which need Node.js 22.13 or later, a POSIX
 shell and awk, and nothing from the network. `npm ci && make check` also
 checks the types and builds the Worker and the Container's image, which
 needs Docker. [docs/setup.md](docs/setup.md) describes how to deploy it.

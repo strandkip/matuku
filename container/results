@@ -19,9 +19,13 @@
 # distribute it for any purpose without restriction. The disclaimer
 # above applies to it too.
 #
-# results: print the results that collect has finished so far, and, once
-# it has tried every zone, its last lines, which end with "done". The
-# Worker runs this in the Container once a minute.
+# usage: results [LINES]
+#
+# results: print the results that collect has finished so far, leaving out
+# the first LINES lines, which the Worker already has, and, once it has
+# tried every zone, its last lines, which end with "done". The Worker runs
+# this in the Container once a minute. The last zone's result may be cut
+# short: it is whole only if it has its "end".
 
 out=${MATUKU_OUT:-/var/matuku}
 
@@ -33,9 +37,6 @@ else
   finished=no
 fi
 
-for f in "$out"/*.result
-do
-  [ -f "$f" ] && cat "$f"
-done
+[ ! -f "$out/results" ] || tail -n +$((${1:-0} + 1)) "$out/results"
 
 [ "$finished" = no ] || cat "$out/done"

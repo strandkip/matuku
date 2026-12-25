@@ -44,11 +44,14 @@ test("a report cut short is left out", () => {
 	    text.slice(0, text.lastIndexOf("end")));
 	assert.deepEqual(reports.map((r) => r.zone), ["museum"]);
 	assert.equal(done, false);
+	// The next results begin after the last whole report.
+	assert.equal(parseResults(text.slice(0, text.lastIndexOf("end")))
+	    .lines, report("museum").split("\n").length - 1);
 	// One zone's end does not finish another's report.
 	assert.deepEqual(parseResults(report("com").replace("end\tcom",
 	    "end\torg")).reports, []);
 	assert.deepEqual(parseResults(""),
-	    { reports: [], cpu: null, done: false });
+	    { reports: [], cpu: null, done: false, lines: 0 });
 });
 
 test("a zone counts as read only if all of it was", () => {
