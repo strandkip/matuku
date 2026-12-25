@@ -116,6 +116,9 @@ function fold([title, text]: Passage): string {
 const linked = (text: string): string => esc(text).replace(DRAFT_NAME,
     `<a href="${DRAFT}">${DRAFT_NAME}</a>`);
 
+// What the site calls the draft's rules, linked to it.
+const RULES_LINK = `<a href="${DRAFT}">proposed rules</a>`;
+
 const valuePath = (v: Value): string =>
     `/ds/${v.which === "algorithms" ? "algorithm" : "digest"}/${v.value}`;
 const tldLink = (tld: string): string =>
@@ -130,8 +133,8 @@ const levelWords = (v: Value): string => levels(v).map(([what, level]) =>
 const breakable = (v: Value): string =>
     esc(v.name).replace(/([a-z]\d+)(SHA\d)/i, "$1<wbr>$2");
 
-// Algorithms down, digest types across: every value that the draft would
-// accept, the post-quantum algorithms first and the private-use ones last.
+// Algorithms down, digest types across: every value that the proposed
+// rules would accept, the post-quantum algorithms first and the private-use ones last.
 function grid(data: Data, cell: (a: Value, d: Value) => string): string {
 	const digests = data.registries.accepted("digests");
 	const algorithms = data.registries.accepted("algorithms");
@@ -216,18 +219,19 @@ ${rows}
 <p class="key" aria-hidden="true"><span><i></i>Seen</span>
 <span><b></b>Not observed</span>
 <span><span class="gap"></span>No zone data</span>
-<span>Denied: how many pairs seen are ones that the draft would deny</span></p>`;
+<span>Denied: how many pairs seen are ones that the ${
+	    RULES_LINK} would deny</span></p>`;
 }
 
 // A digest type's name, short enough for a narrow column.
 const short = (v: Value): string => v.name.replace(/^GOST R /, "GOST ");
 
-// The pairs seen that the draft would deny, and why.
+// The pairs seen that the proposed rules would deny, and why.
 function denied(data: Data, pairs: Tally[]): string {
 	const list = pairs.filter((p) => data.registries.denies(p).length > 0);
 	const { registries } = data;
 	const body = list.length === 0 ? "<p>None.</p>" :
-	    `<p>As section 5.3 of the draft says, DS data that were accepted in
+	    `<p>As the ${RULES_LINK} say in section 5.3, DS data that were accepted in
 the past may have values that a registry should now deny. These may be such.</p>
 <div class="wide"><table class="lines"><thead><tr><th scope="col">Algorithm and
 digest type</th><th scope="col" class="num">TLDs</th><th scope="col">Denied because, in IANA&#8217;s
@@ -237,7 +241,7 @@ ${list.map((p) => `<tr><th scope="row">${esc(pairName(
 	    registries.value("digests", p.digestType)))}</th><td class="num">${count(p.tlds)}</td><td>${
 	    esc(why(registries.denies(p)))}</td></tr>`).join("\n")}
 </tbody></table></div>`;
-	return `<details><summary>Seen, but the draft would deny ${
+	return `<details><summary>Seen, but the proposed rules would deny ${
 	    list.length === 1 ? "it" : "them"}: ${many(list.length, "pair")
 	    }</summary>${body}</details>`;
 }
@@ -286,7 +290,7 @@ zones we have read in which each algorithm and digest type is seen together.` :
 	    `The share of all ${many(there, "TLD")} in which we have seen each
 algorithm and digest type together. We have read the zones of ${count(read)} of
 them, so the true share may be higher.`} Darker is more. Every
-value that <a href="${DRAFT}">the draft</a> would have registries accept is
+value that the ${RULES_LINK} would have registries accept is
 here, however rare. Last read on ${inWords(last!)}.</p>
 ${grid(data, cell)}
 </section>
@@ -405,8 +409,8 @@ export function oneValue(data: Data, v: Value): string {
 <p>Seen in ${count(rows.size)} of ${there === null ?
 	    `the ${many(read, "TLD")} read` : `the ${many(there, "TLD")}, of which we
 have read ${count(read)}`}. ${
-	    v.deny.length === 0 ? "The draft would have registries accept it." :
-	    `The draft would have registries deny it: ${esc(why([v]))}.`
+	    v.deny.length === 0 ? `The ${RULES_LINK} would have registries accept it.` :
+	    `The ${RULES_LINK} would have registries deny it: ${esc(why([v]))}.`
 	    }</p></div>
 <section>
 <p class="sub">IANA: ${esc(v.description)}; ${levelWords(v)}.</p>

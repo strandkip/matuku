@@ -209,14 +209,14 @@ export const SEEN: Passage = ["What \u201cseen\u201d means",
     "one today. \u201cNot observed\u201d does not mean \u201cnot " +
     "supported\u201d."];
 
-export const RULES: Passage = ["What the draft would accept and deny",
-    `By section 5.2 of ${DRAFT_NAME}, a registry should accept an ` +
-    "algorithm if the IANA registry shows it to be allowed for zone signing " +
-    "and does not say that it MUST NOT be used for validation. A registry " +
-    "should accept a digest type if IANA gives it a requirement level for " +
-    "both delegation and validation, and neither is MUST NOT. Records in " +
-    "the IANA registries are refreshed when zone data is retrieved, so what " +
-    "we show should be current guidance."];
+export const RULES: Passage = ["What the proposed rules would accept and deny",
+    `The proposed rules are those of section 5.2 of ${DRAFT_NAME}. By ` +
+    "them, a registry should accept an algorithm if the IANA registry shows " +
+    "it to be allowed for zone signing and does not say that it MUST NOT be " +
+    "used for validation. A registry should accept a digest type if IANA " +
+    "gives it a requirement level for both delegation and validation, and " +
+    "neither is MUST NOT. Records in the IANA registries are refreshed when " +
+    "zone data is retrieved, so what we show should be current guidance."];
 
 export const SOURCES: Passage = ["Where the data comes from",
     "Once a day we read each zone that ICANN\u2019s Centralized Zone Data " +

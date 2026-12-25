@@ -71,9 +71,10 @@ export function front(data: Data): string {
 	    `The ${many(readTlds(data), "TLD")} whose zones we have read` +
 	    `${there === null ? "" : `, of ${count(there)}`}, and in ` +
 	    "how many of them each pair of algorithm and digest type is seen; " +
-	    "and whether the draft would have registries accept it. Method: " +
+	    "and whether the proposed rules would have registries accept it. " +
+	    "Method: " +
 	    `${SITE}/method.txt`) + "\n" + table([["ALG", "NAME", "DIGEST",
-	    "NAME", "TLDS", "FIRST", "DRAFT"], ...pairs.map((p) =>
+	    "NAME", "TLDS", "FIRST", "PROPOSED"], ...pairs.map((p) =>
 		[...names(data, p), String(p.tlds), p.first, verdict(data, p)])]) +
 	    "\nTo be accepted, but not observed anywhere:\n" +
 	    [...data.registries.accepted("algorithms"),
@@ -81,7 +82,8 @@ export function front(data: Data): string {
 		!data.sightings.some((s) => (v.which === "algorithms" ?
 		    s.algorithm : s.digestType) === v.value))
 		.map((v) => `  ${kindOf(v)} ${v.value} ${v.name}\n`).join("") +
-	    `\nOne TLD: ${SITE}/ds/tld/com.txt\n${TERMS_LINE}`;
+	    `\nThe proposed rules: ${DRAFT}\n` +
+	    `One TLD: ${SITE}/ds/tld/com.txt\n${TERMS_LINE}`;
 }
 
 export function everyTld(data: Data): string {
@@ -110,7 +112,7 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	    (offer === null ? "" : `${wrap(offerWords(offer))}${offer.offered}\n\n`) +
 	    (data.sightings.length === 0 ? "Nothing observed.\n" :
 	    table([["ALG", "NAME", "DIGEST", "NAME", "DELEGATIONS", "FIRST",
-		"LAST", "PROOF", "DRAFT"], ...data.sightings.map((s) => {
+		"LAST", "PROOF", "PROPOSED"], ...data.sightings.map((s) => {
 		const p = proved.get(key(s));
 		return [...names(data, s), count(s.delegations), s.first, s.last,
 		    p === undefined ? "-" :
@@ -127,8 +129,8 @@ export function oneValue(data: Data, v: Value): string {
 	    c.toUpperCase()) + "\n" + wrap(`IANA: ${v.description}; ${levels(v)
 	    .map(([what, level]) => `${what} ${level ?? "no level"}`)
 	    .join(", ")}. ` + (v.deny.length === 0 ?
-	    "The draft would have registries accept it." :
-	    `The draft would have registries deny it: ${why([v])}.`)) + "\n" +
+	    "The proposed rules would have registries accept it." :
+	    `The proposed rules would have registries deny it: ${why([v])}.`)) + "\n" +
 	    (mine.length === 0 ? "Not observed.\n" : table([["TLD", "ALG", "NAME",
 		"DIGEST", "NAME", "FIRST", "LAST"], ...mine.map((s) =>
 		[s.tld, ...names(data, s), s.first, s.last])])) +
@@ -150,7 +152,7 @@ export function proof(data: Data, tld: string, p: Pair, first: Stored,
 
 export function method(): string {
 	return METHOD.map(([title, text]) => `${title}\n\n${wrap(text)}`)
-	    .join("\n") + `\nThe draft: ${DRAFT}\n`;
+	    .join("\n") + `\nThe proposed rules: ${DRAFT}\n`;
 }
 
 // JSON
@@ -161,7 +163,7 @@ const about = { source: SITE, licence: LICENCE,
 const valueJson = (v: Value) => ({ value: v.value, name: v.name,
     description: v.description,
     ...Object.fromEntries(levels(v).map(([w, l]) => [w, l])),
-    draft: v.deny.length === 0 ? "accept" : "deny", because: v.deny });
+    proposed: v.deny.length === 0 ? "accept" : "deny", because: v.deny });
 
 export function frontJson(data: Data): unknown {
 	const { registries } = data;
@@ -178,7 +180,7 @@ export function frontJson(data: Data): unknown {
 		digestTypes: registries.digests.updated },
 	    algorithms: seen("algorithms"), digestTypes: seen("digests"),
 	    pairs: [...tally(data.sightings).values()].map((p) => ({ ...p,
-		draft: registries.denies(p).length === 0 ? "accept" : "deny" })),
+		proposed: registries.denies(p).length === 0 ? "accept" : "deny" })),
 	    tlds: data.tlds.map((t) => ({ tld: t.tld, lastRead: t.lastRead,
 		source: t.source, lastOffered: t.lastOffered,
 		delegations: t.delegations,
@@ -192,7 +194,7 @@ export function oneTldJson(data: Data, t: Tld, proofs: ProofRow[]): unknown {
 		const { tld: _, ...rest } = s;
 		const p = proved.get(key(s));
 		return { ...rest,
-		    draft: data.registries.denies(s).length === 0 ? "accept" :
+		    proposed: data.registries.denies(s).length === 0 ? "accept" :
 			"deny",
 		    proof: p === undefined ? null : { first: iso(p.firstAt),
 			latest: iso(p.lastAt), verdict: p.lastVerdict,

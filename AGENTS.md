@@ -89,6 +89,8 @@ than the evidence shows.
   classification of our own. IANA's requirement levels are shown beside
   it as facts. The revision followed is named in `src/iana.ts`; when a
   new one appears, compare it and change both.
+- The site calls the draft "the proposed rules", with a link to it (Joe,
+  25 December 2026).
 - The front page explains the gull, in Joe's own words (25 December
   2026). The site follows the mock-up he approved that day.
 - Everything the draft would accept is always shown, however rare. The

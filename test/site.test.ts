@@ -133,7 +133,7 @@ test("the front page has every value the draft accepts, however rare",
 test("what the draft would deny is there, folded, with why", async () => {
 	const { get } = await make();
 	const page = await get("/");
-	assert.match(page, /<details><summary>Seen, but the draft would deny it: 1 pair</);
+	assert.match(page, /<details><summary>Seen, but the proposed rules would deny it: 1 pair</);
 	assert.match(rowOf(page.slice(page.indexOf("would deny it")),
 	    "1 Unassigned with Unassigned"),
 	    /algorithm 1 MUST NOT be used for validation; digest type 1 MUST NOT be used for delegation/);
@@ -184,8 +184,8 @@ test("text and JSON say the same", async () => {
 	assert.equal(json.tldsRead, 2);
 	assert.deepEqual(json.pairs.find((p: any) => p.algorithm === 1),
 	    { algorithm: 1, digestType: 1, tlds: 1, first: DAYS[1],
-	    draft: "deny" });
-	assert.equal(json.algorithms.find((a: any) => a.value === 19).draft,
+	    proposed: "deny" });
+	assert.equal(json.algorithms.find((a: any) => a.value === 19).proposed,
 	    "accept");
 	assert.equal((await ask("/ds.json")).headers
 	    .get("Access-Control-Allow-Origin"), "*");
