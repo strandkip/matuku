@@ -58,12 +58,15 @@ export interface Sighting extends Pair {
 	delegations: number;
 }
 
-// A ccTLD or a gTLD, by IANA's root zone database. Those that are neither,
-// such as arpa, are null. src/tlds.ts has only what the names get wrong.
-export function typeOf(tld: string): "cc" | "g" | null {
+// What kind a TLD is, by IANA's root zone database. Special ones are neither
+// ccTLDs nor gTLDs: arpa, and the root zone itself. src/tlds.ts has only what
+// the names get wrong.
+export function typeOf(tld: string): "cc" | "g" | "special" {
+	if (tld === ROOT)
+		return "special";
 	const type = Object.hasOwn(TLD_TYPES, tld) ? TLD_TYPES[tld] :
 	    /^[a-z]{2}$/.test(tld) ? "cc" : "generic";
-	return type === "cc" ? "cc" : type === "generic" ? "g" : null;
+	return type === "cc" ? "cc" : type === "generic" ? "g" : "special";
 }
 
 export interface Tld {

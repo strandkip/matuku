@@ -199,30 +199,42 @@ export interface View {
 	// names, and the largest number, or those seen, for the others.
 	other: boolean;
 	page: number;
-	// Which TLDs to show. Neither ccTLDs nor gTLDs is the same as both,
-	// since a table of nothing is no use to anyone.
-	type: "cc" | "g" | null;
-	zone: boolean;
-	says: boolean;
+	// Which to show: those of any of these kinds that have any of these.
+	type: readonly string[];
+	info: readonly string[];
 	// What their names include, or an empty string.
 	name: string;
 }
 
 const PER_PAGE = 25;
+
+// The boxes of the form that chooses which TLDs to show. Each TLD is of one
+// kind, and has at least one of the others, so that with every box ticked
+// they are all there, and with any box ticked it means "show me these" (Joe,
+// 25 December 2026).
+const BOXES = {
+	type: { cc: "ccTLDs", g: "gTLDs", special: "Special" },
+	info: { zone: "Zone data", registry: "Registry information",
+	    neither: "Neither" },
+} as const;
+const all = (group: keyof typeof BOXES): string[] =>
+    Object.keys(BOXES[group]);
 export const FIRST_VIEW: View = { sort: "domains", other: false, page: 1,
-    type: null, zone: false, says: false, name: "" };
+    type: all("type"), info: all("info"), name: "" };
 
 // The view that a query asks for. What makes no sense is left out.
 export function viewOf(query: URLSearchParams): View {
 	const m = /^(-?)(tld|domains|denied|[ad]\d{1,3})$/
 	    .exec(query.get("by") ?? "");
 	const n = /^[1-9]\d{0,4}$/.exec(query.get("page") ?? "");
-	const types = new Set(query.getAll("type").filter(
-	    (t) => t === "cc" || t === "g"));
+	// A group that is not there is as at first. The form always sends an
+	// empty one too, so that one with nothing ticked is there.
+	const ticked = (group: keyof typeof BOXES) => query.has(group) ?
+	    all(group).filter((b) => query.getAll(group).includes(b)) :
+	    all(group);
 	return { ...FIRST_VIEW, ...(m === null ? {} : { sort: m[2]!,
 	    other: m[1] !== "" }), page: n === null ? 1 : Number(n[0]),
-	    type: types.size === 1 ? [...types][0] as "cc" | "g" : null,
-	    zone: query.get("zone") === "1", says: query.get("says") === "1",
+	    type: ticked("type"), info: ticked("info"),
 	    name: nameIn(query.get("name") ?? "") };
 }
 
@@ -245,12 +257,10 @@ function nameIn(typed: string): string {
 // pages by it.
 export function queryOf(v: View): string {
 	const query = new URLSearchParams({ by: (v.other ? "-" : "") + v.sort });
-	if (v.type !== null)
-		query.set("type", v.type);
-	if (v.zone)
-		query.set("zone", "1");
-	if (v.says)
-		query.set("says", "1");
+	for (const group of ["type", "info"] as const)
+		if (v[group].length < all(group).length)
+			for (const b of v[group].length === 0 ? [""] : v[group])
+				query.append(group, b);
 	if (v.name !== "")
 		query.set("name", v.name);
 	if (v.page !== 1)
@@ -258,8 +268,8 @@ export function queryOf(v: View): string {
 	return query.toString();
 }
 
-const filtered = (v: View): boolean => v.type !== null || v.zone || v.says ||
-    v.name !== "";
+const filtered = (v: View): boolean => v.name !== "" ||
+    v.type.length < all("type").length || v.info.length < all("info").length;
 
 // The fragment is the column, so that it is in sight on a narrow screen. Each
 // link says what to sort by, even the usual one, and calls it "by" and not
@@ -271,17 +281,17 @@ function viewPath(v: View): string {
 
 // The form that chooses which TLDs the table shows. It keeps the order.
 function filter(v: View): string {
-	const box = (name: string, value: string, on: boolean, label: string) =>
-	    `<label><input type="checkbox" name="${name}" value="${value}"${
-		on ? " checked" : ""}>${label}</label>`;
+	const boxes = (group: keyof typeof BOXES, legend: string) =>
+	    `<fieldset><legend>${legend}</legend>
+<input type="hidden" name="${group}" value="">
+${Object.entries(BOXES[group]).map(([value, label]) =>
+		`<label><input type="checkbox" name="${group}" value="${value}"${
+		v[group].includes(value) ? " checked" : ""}>${label}</label>`)
+		.join("\n")}</fieldset>`;
 	return `<form class="filter" action="/#tlds" method="get">
 <input type="hidden" name="by" value="${v.other ? "-" : ""}${v.sort}">
-<fieldset><legend>Show</legend>
-${box("type", "cc", v.type !== "g", "ccTLDs")}
-${box("type", "g", v.type !== "cc", "gTLDs")}</fieldset>
-<fieldset><legend>Only those with</legend>
-${box("zone", "1", v.zone, "Zone data")}
-${box("says", "1", v.says, "Information from the registry")}</fieldset>
+${boxes("type", "Show")}
+${boxes("info", "With")}
 <label>Name includes<input name="name" value="${esc(v.name)}" maxlength="63"
   autocapitalize="off" autocomplete="off" spellcheck="false"></label>
 <button>Filter</button>${filtered(v) ? `
@@ -349,10 +359,15 @@ function dots(data: Data, asked: View): string {
 	const numeric = view.sort === "domains" || view.sort === "denied";
 	const blank = (t: Tld) => Number(view.sort !== "tld" && t.lastRead === null &&
 	    (numeric || !said.has(t.tld)));
-	const wanted = data.tlds.filter((t) =>
-	    (view.type === null || typeOf(t.tld) === view.type) &&
-	    (!view.zone || t.lastRead !== null) &&
-	    (!view.says || said.has(t.tld)) && t.tld.includes(view.name));
+	const chosen = (t: Tld) => {
+		const has = [...(t.lastRead === null ? [] : ["zone"]),
+		    ...(said.has(t.tld) ? ["registry"] : [])];
+		return view.type.includes(typeOf(t.tld)) &&
+		    (has.length === 0 ? ["neither"] : has)
+			.some((h) => view.info.includes(h));
+	};
+	const wanted = data.tlds.filter((t) => chosen(t) &&
+	    t.tld.includes(view.name));
 	const sorted = wanted.sort((a, b) => blank(a) - blank(b) ||
 	    way * (view.sort === "tld" ? name(a, b) : number(b) - number(a)) ||
 	    size(b) - size(a) || name(a, b));
@@ -363,8 +378,9 @@ function dots(data: Data, asked: View): string {
 	    to < 1 || to > pages || to === at ? `<span>${word}</span>` :
 	    `<a href="${viewPath({ ...view, page: to })}"${rel}>${word}</a>`;
 
-	// The root zone is no TLD, so it is in no choice of them.
-	const root = data.root === null || filtered(view) ? [] : [data.root.zone];
+	// The root zone is no TLD: it stays on top, uncounted, and has no name.
+	const root = data.root === null || view.name !== "" ||
+	    !chosen(data.root.zone) ? [] : [data.root.zone];
 	const rows = [...root, ...shown].map((t) => {
 		const set = seen.get(t.tld);
 		const empty = t.lastRead === null && set === undefined;
@@ -374,7 +390,7 @@ function dots(data: Data, asked: View): string {
 			said.get(t.tld)?.get(v.which + v.value), empty)}`).join("")
 		    }<td>${empty ? "" : denied.get(t.tld) ?? 0}</tr>`;
 	}).join("\n");
-	if (sorted.length === 0)
+	if (sorted.length + root.length === 0)
 		return `${filter(view)}
 <p>There is no such TLD.${view.name.includes("xn--") ? ` A name in its own
 script has to be the whole name.` : ""}</p>`;
@@ -387,9 +403,10 @@ script has to be the whole name.` : ""}</p>`;
 ${rows}
 </tbody></table></div>
 <nav aria-label="Pages of TLDs">${turn(1, "First")}${turn(at - 1, "Previous",
-	    ` rel="prev"`)}<p>${count((at - 1) * PER_PAGE + 1)} to ${
+	    ` rel="prev"`)}<p>${sorted.length === 0 ? "No TLDs" :
+	    `${count((at - 1) * PER_PAGE + 1)} to ${
 	    count((at - 1) * PER_PAGE + shown.length)} of ${
-	    count(sorted.length)}</p>${turn(at + 1, "Next", ` rel="next"`)}${
+	    many(sorted.length, "TLD")}`}</p>${turn(at + 1, "Next", ` rel="next"`)}${
 	    turn(pages, "Last")}</nav>
 <p class="key" aria-hidden="true"><span><i></i>Seen</span>
 <span><u></u>The registry says so</span>

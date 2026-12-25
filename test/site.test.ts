@@ -314,37 +314,54 @@ test("the table can be cut down to some of the TLDs", async () => {
 	const { get, store } = await make({ statements });
 	await store.everyTld("2026-12-27", manyTlds("com", "nl", "org", "arpa",
 	    "co", "xn--p1ai", "xn--ses554g"));
-	const show = async (query: string) => (await listed(get,
-	    `/?by=tld&${query}`)).tlds.filter((t) => !/^t\d/.test(t!)).join(" ");
+	await store.readings("2026-12-27", parseResults(report(".")).reports);
+	const show = async (query: string) => {
+		const { table, tlds } = await listed(get, `/?by=tld&${query}`);
+		return [...(rowOf(table, "Root zone") === "" ? [] : ["."]),
+		    ...tlds.filter((t) => !/^t\d/.test(t!))].join(" ");
+	};
 	assert.equal(await show("type=cc"), "co nl xn--p1ai");
 	assert.equal(await show("name=co"), "co com");
 	assert.equal(await show("name=co&type=g"), "com");
+	assert.equal(await show("name=co&type=g&type=cc&type="), "co com");
 	assert.equal(await show("name=.COM"), "com");
 	assert.equal(await show("name=%D1%80%D1%84"), "xn--p1ai");
 	assert.equal(await show("name=ses554&type=g"), "xn--ses554g");
-	// It is neither, so only a choice that has both has it.
+	// ARPA and the root zone are the special ones.
+	assert.equal(await show("type=special"), ". arpa");
+	assert.equal(await show("type=special&info=neither"), "arpa");
 	assert.equal(await show("name=arpa"), "arpa");
-	assert.equal(await show("name=arpa&type=cc&type=g"), "arpa");
-	assert.equal(await show("name=arpa&type=g"), "");
-	assert.equal(await show("zone=1"), "com museum");
-	assert.equal(await show("says=1"), "com nl");
-	assert.equal(await show("says=1&zone=1"), "com");
+	assert.equal(await show("name=arpa&type=g&type=cc"), "");
+	// A box shows what has it, whatever else it has.
+	assert.equal(await show("info=zone"), ". com museum");
+	assert.equal(await show("info=registry"), "com nl");
+	assert.equal(await show("info=registry&info=zone"), ". com museum nl");
+	assert.equal(await show("info=neither&name=o"), "co org");
+	assert.equal(await show("info=neither&type=cc"), "co xn--p1ai");
+	// Nothing ticked is nothing shown.
+	assert.equal(await show("type="), "");
+	assert.equal(await show("info="), "");
+	assert.match(await get("/?type=special&info=zone"), /<p>No TLDs<\/p>/);
+	assert.match(await get("/?type=special"), /<p>1 to 1 of 1 TLD<\/p>/);
 
 	// The choice and the order each keep the other, page by page.
-	const page = await get("/?by=-tld&type=g&name=t&says=0");
-	const form = page.slice(page.indexOf('<form class="filter"'),
-	    page.indexOf("TLD by TLD") < 0 ? 0 : page.indexOf("Name includes") + 200);
-	assert.match(form, /name="by" value="-tld"/);
-	assert.match(form, /value="cc">/);
-	assert.match(form, /value="g" checked>/);
-	assert.match(form, /name="name" value="t"/);
+	const boxes = (html: string) => [...html.matchAll(
+	    /type="checkbox" name="(\w+)" value="(\w+)"( checked)?>/g)]
+	    .map((m) => `${m[1]} ${m[2]}${m[3] ?? ""}`).join(", ");
+	const page = await get("/?by=-tld&type=g&name=t");
+	assert.match(page, /name="by" value="-tld"/);
+	assert.equal(boxes(page), "type cc, type g checked, type special, " +
+	    "info zone checked, info registry checked, info neither checked");
+	assert.match(page, /name="name" value="t"/);
 	assert.match(page, /href="\/\?by=domains&#38;type=g&#38;name=t#by-domains"/);
 	assert.match(page, /href="\/\?by=-tld&#38;type=g&#38;name=t&#38;page=2#by-tld" rel="next"/);
 	assert.match(page, /href="\/\?by=-tld#by-tld">Show all/);
 	const plain = await get("/");
-	assert.match(plain, /value="cc" checked>[^]*value="g" checked>[^]*name="zone" value="1">[^]*name="says" value="1">/);
+	assert.equal(boxes(plain).match(/ checked/g)?.length, 6);
+	assert.equal(boxes(await get("/?type=")).match(/ checked/g)?.length, 3);
+	// So that a form with nothing ticked is not taken for no form at all.
+	assert.match(plain, /type="hidden" name="type" value="">[^]*type="hidden" name="info" value="">/);
 	assert.doesNotMatch(plain, /Show all/);
-
 	assert.match(plain, /Every TLD, whether/);
 	assert.match(page, /Only some of the TLDs/);
 	// Part of a name in its own script is no part of its A-label.
@@ -360,10 +377,11 @@ test("the cache tells apart what the front page tells apart", () => {
 	const key = (query: string) => keyOf(
 	    new URL(`https://tldparams.org/?${query}`));
 	const all = ["", "by=tld", "by=-tld", "page=2", "type=cc", "type=g",
-	    "zone=1", "says=1", "name=co"];
+	    "type=cc&type=g", "type=", "info=zone", "info=", "name=co"];
 	assert.equal(new Set(all.map(key)).size, all.length);
-	for (const same of ["type=cc&type=g", "zone=0", "name=", "x=1", "by=no",
-	    "type=", "page=1", "name=.", "by=domains&type=g&type=cc"])
+	for (const same of ["type=special&type=&type=cc&type=g", "name=", "x=1",
+	    "by=no", "page=1", "name=.",
+	    "info=zone&info=neither&info=registry&type=g&type=cc&type=special"])
 		assert.equal(key(same), key(""), same);
 	assert.equal(key("name=CO&type=cc"), key("type=cc&type=cc&name=co."));
 });
@@ -375,7 +393,7 @@ test("a TLD has a row and a page even if we have no zone data", async () => {
 	assert.equal((await ask("/ds/tld/gone")).status, 404);
 	// Those, and MUSEUM, which was offered once.
 	const { table, tlds } = await listed(get, "/?by=tld&page=1");
-	assert.match(table, / of 1,004<\/p>/);
+	assert.match(table, / of 1,004 TLDs<\/p>/);
 	assert.deepEqual(tlds.slice(0, 4), ["com", "museum", "nl", "org"]);
 	assert.match(rowOf(table, ">nl<"),
 	    /<td class="n"><td><span class="gap"[^]*no information/);
@@ -409,7 +427,7 @@ test("the table of TLDs comes a page at a time", async () => {
 	    [3, "51 to 60"]] as const) {
 		const { table, tlds } = await listed(get,
 		    `/?by=tld&page=${page}`);
-		assert.match(table, new RegExp(`<p>${words} of 60</p>`));
+		assert.match(table, new RegExp(`<p>${words} of 60 TLDs</p>`));
 		all.push(...tlds as string[]);
 	}
 	assert.deepEqual(all, ["com", "museum", "org", ...more]);
