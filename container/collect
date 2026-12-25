@@ -58,6 +58,8 @@ token=${TOKEN:-}
 unset TOKEN
 transfers=${TRANSFERS:-}
 unset TRANSFERS
+below=${BELOW:-}
+unset BELOW
 zones=${ZONES_0:-}
 unset ZONES_0
 i=1
@@ -114,7 +116,8 @@ do
   rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/counts"
   { fetch "$url"; echo "$?" >"$out/curl"; } |
       { gzip -dc 2>/dev/null; echo "$?" >"$out/gzip"; } |
-      ${AWK:-awk} -v zone="$zone" -f "$here/zone.awk" >"$out/counts"
+      ${AWK:-awk} -v zone="$zone" -v below="$below" \
+          -f "$here/zone.awk" >"$out/counts"
   status=$?
 
   {
@@ -190,7 +193,8 @@ do
 
     started=$(date +%s)
     { transfer "$zone" "$server"; echo "$?" >"$out/kdig"; } |
-        ${AWK:-awk} -v zone="$zone" -f "$here/zone.awk" >"$out/counts"
+        ${AWK:-awk} -v zone="$zone" -v below="$below" \
+            -f "$here/zone.awk" >"$out/counts"
     status=$?
     # Whole, if it succeeded and has the SOA at both ends.
     if [ "$(cat "$out/kdig")" -eq 0 ] &&
