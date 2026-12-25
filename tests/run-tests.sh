@@ -223,7 +223,9 @@ result()
 is "$(result example curl) $(result example gzip) $(result example awk) $(
     result example http) $(result example delegations)" '0 0 0 200 4' \
     'a zone read whole says so'
-is "$(expr "$(result example started)" '>=' "$before")" 1 \
+after=$(date +%s)
+is "$(expr "$(result example started)" '>=' "$before") $(
+    expr "$(result dropped started)" '<=' "$after")" '1 1' \
     'a result says when its download began'
 whole=$(($(grep -n '^end	missing' "$tmp/results" | cut -d : -f 1)))
 is "$($sh container/results "$whole")" \
@@ -251,9 +253,10 @@ is "$(cat "$MATUKU_OUT"/* | grep -v '^names' | grep -c 'example\.')" 0 \
     'no name is written but those to look up'
 
 PATH=$top/tests/stubs:$PATH TOKEN='abc"
-url = "x' ZONES_0="example@0=$base/example.zone" \
-    $sh container/collect 2>/dev/null
-is "$?" 1 'a token that could change what curl does is refused'
+url = "x' ZONES_0="example=$base/example.zone" \
+    $sh container/collect 2>"$tmp/errors"
+is "$? $(cat "$tmp/errors")" '1 collect: the token has characters no token has' \
+    'a token that could change what curl does is refused'
 
 echo "1..$n"
 [ "$failed" -eq 0 ]

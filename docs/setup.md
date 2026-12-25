@@ -87,8 +87,8 @@ The Worker wakes at 17 minutes past each hour from 07:17 to 23:17 UTC,
 and does its day's work the first time it can. In the `matuku` Worker,
 open **Observability** (it may be called **Logs**). In order, expect:
 
-- `checked in`, with how many zones CZDS offers the account, how many
-  are due to be read, and which have arrived and left;
+- `checked in`, with how many zones CZDS offers the account, and which
+  have arrived and left;
 - `started the Container`;
 - `could not read a zone`, for each that could not be, and why;
 - `finished`, with how many zones were read, how many were not, and the
