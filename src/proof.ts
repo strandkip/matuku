@@ -121,6 +121,8 @@ export class Prover {
 			if (keys === null)
 				asked.unshift([tld, DNSKEY_TYPE]);
 			const answers = await this.ask(servers, asked);
+			// Without the TLD's keys nothing proves any of its pairs, so
+			// a failure here is the whole TLD's.
 			if (keys === null) {
 				const own = answers.shift()!;
 				keys = await this.keys(tld, own instanceof Error ?
@@ -334,6 +336,7 @@ export async function proveAll(t: Transport, store: Store,
 				try {
 					await store.proofs(proofs);
 				} catch (e) {
+					// They are lost, and made again tomorrow.
 					log("could not keep proofs",
 					    { zone, why: kind(e) });
 				}

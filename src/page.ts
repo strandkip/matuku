@@ -51,9 +51,10 @@ evidence for them. There is nothing to see yet.</p>
 <p>It is being built at
 <a href="https://github.com/strandkip/matuku">github.com/strandkip/matuku</a>,
 which is also the place to report problems and make suggestions.</p>
-<p class="gull">This gull is dressed as a matuku, the M&#257;ori name for the
-Australasian bittern: a brown, streaky bird that stands very still among the
-reeds and is more often detected than seen.</p>
+<p class="gull">This <a href="https://strandkip.nl/">strandkip</a> is dressed
+as a matuku, the M&#257;ori name for the Australasian bittern: a brown,
+streaky bird that stands very still among the reeds and is more often
+detected than seen.</p>
 </body>
 </html>
 `;
