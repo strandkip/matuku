@@ -23,6 +23,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { answerKept, keyOf, type Kept } from "../src/cache.ts";
+import { typeOf } from "../src/data.ts";
 import { parseRegistry, type Entry, type Registry } from "../src/iana.ts";
 import { NO_OFFERS, update } from "../src/offers.ts";
 import { parseResults } from "../src/report.ts";
@@ -327,17 +328,18 @@ test("the table can be cut down to some of the TLDs", async () => {
 	assert.equal(await show("name=.COM"), "com");
 	assert.equal(await show("name=%D1%80%D1%84"), "xn--p1ai");
 	assert.equal(await show("name=ses554&type=g"), "xn--ses554g");
-	// ARPA and the root zone are the special ones.
+	// ARPA and the root zone are the special ones, as a test TLD would be.
+	assert.equal(typeOf("xn--0zwm56d"), "special");
 	assert.equal(await show("type=special"), ". arpa");
-	assert.equal(await show("type=special&info=neither"), "arpa");
+	assert.equal(await show("type=special&info=none"), "arpa");
 	assert.equal(await show("name=arpa"), "arpa");
 	assert.equal(await show("name=arpa&type=g&type=cc"), "");
 	// A box shows what has it, whatever else it has.
 	assert.equal(await show("info=zone"), ". com museum");
 	assert.equal(await show("info=registry"), "com nl");
 	assert.equal(await show("info=registry&info=zone"), ". com museum nl");
-	assert.equal(await show("info=neither&name=o"), "co org");
-	assert.equal(await show("info=neither&type=cc"), "co xn--p1ai");
+	assert.equal(await show("info=none&name=o"), "co org");
+	assert.equal(await show("info=none&type=cc"), "co xn--p1ai");
 	// Nothing ticked is nothing shown.
 	assert.equal(await show("type="), "");
 	assert.equal(await show("info="), "");
@@ -354,7 +356,7 @@ test("the table can be cut down to some of the TLDs", async () => {
 	const page = await get("/?by=-tld&type=g&name=t");
 	assert.match(page, /name="by" value="-tld"/);
 	assert.equal(boxes(page), "type cc, type g checked, type special, " +
-	    "info zone checked, info registry checked, info neither checked");
+	    "info zone checked, info registry checked, info none checked");
 	assert.match(page, /name="name" value="t"/);
 	assert.match(page, /href="\/\?by=domains&#38;type=g&#38;name=t#by-domains"/);
 	assert.match(page, /href="\/\?by=-tld&#38;type=g&#38;name=t&#38;page=2#by-tld" rel="next"/);
@@ -384,7 +386,7 @@ test("the cache tells apart what the front page tells apart", () => {
 	assert.equal(new Set(all.map(key)).size, all.length);
 	for (const same of ["type=special&type=&type=cc&type=g", "name=", "x=1",
 	    "by=no", "page=1", "name=.",
-	    "info=zone&info=neither&info=registry&type=g&type=cc&type=special"])
+	    "info=zone&info=none&info=registry&type=g&type=cc&type=special"])
 		assert.equal(key(same), key(""), same);
 	assert.equal(key("name=CO&type=cc"), key("type=cc&type=cc&name=co."));
 });

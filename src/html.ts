@@ -215,7 +215,7 @@ const PER_PAGE = 25;
 const BOXES = {
 	type: { cc: "ccTLDs", g: "gTLDs", special: "Special" },
 	info: { zone: "Zone data", registry: "Registry information",
-	    neither: "Neither" },
+	    none: "No information" },
 } as const;
 const all = (group: keyof typeof BOXES): string[] =>
     Object.keys(BOXES[group]);
@@ -363,7 +363,7 @@ function dots(data: Data, asked: View): string {
 		const has = [...(t.lastRead === null ? [] : ["zone"]),
 		    ...(said.has(t.tld) ? ["registry"] : [])];
 		return view.type.includes(typeOf(t.tld)) &&
-		    (has.length === 0 ? ["neither"] : has)
+		    (has.length === 0 ? ["none"] : has)
 			.some((h) => view.info.includes(h));
 	};
 	const wanted = data.tlds.filter((t) => chosen(t) &&
