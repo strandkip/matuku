@@ -142,8 +142,7 @@ export class CloudStore implements Store {
 		const hash = [...new Uint8Array(await crypto.subtle.digest(
 		    "SHA-256", new TextEncoder().encode(xml)))]
 		    .map((b) => b.toString(16).padStart(2, "0")).join("");
-		const object = `iana/${which}/${parsed.updated}-${
-		    hash.slice(0, 16)}.xml`;
+		const object = `iana/${which}/${parsed.updated}-${hash}.xml`;
 		await this.bucket.put(object, xml,
 		    { httpMetadata: { contentType: "application/xml" } });
 		await this.db.prepare(`
