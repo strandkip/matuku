@@ -31,8 +31,8 @@ import { ROOT } from "./transfers.ts";
 import { atTime, count, DRAFT, DRAFT_NAME, fromWhom, inWords, isCurrent,
     levels, LICENCE, many, METHOD, offerOf, offerWords, pairName, POST_QUANTUM,
     proofPath, PROOFS, readTlds,
-    rough, RULES, SEEN, seenIn, share, SOURCE, SOURCES, tally, TERMS, why,
-    zoneName, zonePath, zoneState, type Passage } from "./words.ts";
+    rough, RULES, SEEN, seenIn, share, SOURCE, SOURCES, tally, TERMS,
+    why, zoneName, zonePath, zoneState, type Passage, type Tally } from "./words.ts";
 
 export function esc(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -214,21 +214,18 @@ ${rows}
 const short = (v: Value): string => v.name.replace(/^GOST R /, "GOST ");
 
 // The pairs seen that the draft would deny, and why.
-function denied(data: Data, pairs: Pair[], columns: string[],
-    cells: (p: Pair) => string[]): string {
+function denied(data: Data, pairs: Tally[]): string {
 	const list = pairs.filter((p) => data.registries.denies(p).length > 0);
 	const { registries } = data;
 	const body = list.length === 0 ? "<p>None.</p>" :
 	    `<p>As section 5.3 of the draft says, DS data that were accepted in
 the past may have values that a registry should now deny. These may be such.</p>
 <div class="wide"><table class="lines"><thead><tr><th scope="col">Algorithm and
-digest type</th>${columns.map((c) => `<th scope="col" class="num">${c}</th>`)
-	    .join("")}<th scope="col">Denied because, in IANA&#8217;s
+digest type</th><th scope="col" class="num">TLDs</th><th scope="col">Denied because, in IANA&#8217;s
 registries</th></tr></thead><tbody>
 ${list.map((p) => `<tr><th scope="row">${esc(pairName(
 	    registries.value("algorithms", p.algorithm),
-	    registries.value("digests", p.digestType)))}</th>${cells(p).map(
-	    (c) => `<td class="num">${c}</td>`).join("")}<td>${
+	    registries.value("digests", p.digestType)))}</th><td class="num">${count(p.tlds)}</td><td>${
 	    esc(why(registries.denies(p)))}</td></tr>`).join("\n")}
 </tbody></table></div>`;
 	return `<details><summary>Seen, but the draft would deny ${
@@ -292,7 +289,7 @@ ${quantum}
 ${dots(data, largest)}
 </section>
 <section class="folds">
-${denied(data, pairs, ["TLDs"], (p) => [count(all.get(key(p))!.tlds)])}
+${denied(data, pairs)}
 ${[SEEN, RULES, SOURCES, TERMS].map(fold).join("\n")}
 </section>` });
 }
@@ -363,11 +360,7 @@ the DNS</th></tr></thead><tbody>
 ${evidence}
 </tbody></table></div>
 </section>`}
-<section class="folds">
-${denied(data, data.sightings, ["Delegations"], (p) =>
-	    [count(found.get(key(p))!.delegations)])}
-${[SEEN, RULES, PROOFS, TERMS].map(fold).join("\n")}
-</section>` });
+<section class="folds">${fold(TERMS)}</section>` });
 }
 
 // The TLDs in which one algorithm or one digest type is seen, by the other.

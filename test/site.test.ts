@@ -128,13 +128,11 @@ test("the front page has every value the draft accepts, however rare",
 
 test("what the draft would deny is there, folded, with why", async () => {
 	const { get } = await make();
-	for (const path of ["/", "/ds/tld/com"]) {
-		const page = await get(path);
-		assert.match(page, /<details><summary>Seen, but the draft would deny it: 1 pair</);
-		assert.match(rowOf(page.slice(page.indexOf("would deny it")),
-		    "1 Unassigned with Unassigned"),
-		    /algorithm 1 MUST NOT be used for validation; digest type 1 MUST NOT be used for delegation/);
-	}
+	const page = await get("/");
+	assert.match(page, /<details><summary>Seen, but the draft would deny it: 1 pair</);
+	assert.match(rowOf(page.slice(page.indexOf("would deny it")),
+	    "1 Unassigned with Unassigned"),
+	    /algorithm 1 MUST NOT be used for validation; digest type 1 MUST NOT be used for delegation/);
 	assert.match(await get("/ds/algorithm/1"), /would have registries deny it/);
 });
 
@@ -148,6 +146,11 @@ test("a TLD's page keeps apart seen, seen before and not observed",
 	assert.match(cell(19), /Not observed/);
 	assert.match(com, /4 algorithms and 2 digest types seen\. Zone last read on 27 December 2026\./);
 	assert.doesNotMatch(com, /could not be read|has not offered/);
+	// Nothing is folded away here but the terms, so a pair that the
+	// draft would deny has to be in the evidence.
+	assert.deepEqual([...com.matchAll(/<summary>([^<]*)/g)]
+	    .map((m) => m[1]), ["Terms"]);
+	assert.match(rowOf(com, "1 Unassigned with Unassigned"), /2026/);
 });
 
 test("a TLD not offered, not read and unknown are three things", async () => {
