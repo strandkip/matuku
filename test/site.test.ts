@@ -25,6 +25,7 @@ import { test } from "node:test";
 import { parseRegistry, type Entry, type Registry } from "../src/iana.ts";
 import { NO_OFFERS, update } from "../src/offers.ts";
 import { parseResults } from "../src/report.ts";
+import { FIRST_HOUR } from "../src/run.ts";
 import { answer } from "../src/site.ts";
 import { CloudStore } from "../src/store.ts";
 import { rough, share } from "../src/words.ts";
@@ -53,9 +54,10 @@ async function make(options: { empty?: boolean; unread?: boolean } = {}) {
 	const bucket = new MemoryBucket();
 	const store = new CloudStore(d1, bucket as unknown as R2Bucket);
 	const site = { DB: d1, BUCKET: bucket as unknown as R2Bucket };
-	const ask = (path: string, method = "GET") => answer(
-	    new Request(`https://tldparams.org${path}`, { method }), site);
-	const get = async (path: string) => (await ask(path)).text();
+	const ask = (path: string, method = "GET", now?: number) => answer(
+	    new Request(`https://tldparams.org${path}`, { method }), site, now);
+	const get = async (path: string, now?: number) =>
+	    (await ask(path, "GET", now)).text();
 	const made = { ask, get, store, bucket, db };
 	if (options.empty)
 		return made;
@@ -368,4 +370,63 @@ test("the newest reading of each TLD is kept, and the old ones make it too",
 	db.exec(readFileSync("migrations/0003_tlds.sql", "utf8"));
 	db.exec("ALTER TABLE tlds ADD COLUMN source TEXT DEFAULT 'czds'");
 	assert.equal(all(), kept);
+});
+
+test("a page is loaded again when it should have something new", async () => {
+	const { get, store } = await make({ unread: true });
+	const at = (time: string, day = 27) =>
+	    Date.parse(`2026-12-${day}T${time}Z`);
+	const fresh = async (path: string, time: string, day = 27) => {
+		const m = /<meta http-equiv="refresh" content="(\d+)">/.exec(
+		    await get(path, at(time, day)));
+		return m === null ? null : Number(m[1]);
+	};
+	const read = (zone: string, minutes: number, day: number) =>
+	    store.readings(`2026-12-${day}`, parseResults(report(zone, {
+		started: String(at("07:17:00", day) / 1000 + 60),
+		seconds: String(60 * minutes - 60) })).reports);
+	const soonest = 305;
+	const minutes = (n: number) => 60 * n;
+
+	// com took 26 minutes the first day and 30 the second, and org 40
+	// both times; museum was offered only on the first.
+	let offers = NO_OFFERS;
+	const offer = async (day: number, zones: string[]) => {
+		offers = update(offers, `2026-12-${day}`, zones).offers;
+		await store.offered(`2026-12-${day}`, at("07:17:00", day), offers);
+	};
+	await offer(25, ["com", "museum", "org"]);
+	assert.equal(await fresh("/", "07:18:00", 25), soonest);
+	await read("com", 26, 25);
+	await read("museum", 3, 25);
+	await read("org", 40, 25);
+	await offer(26, ["com", "org"]);
+	await read("com", 30, 26);
+	await read("org", 40, 26);
+
+	// Before the check-in, and after it was due.
+	assert.equal(await fresh("/", "07:07:00"), minutes(10 + 28 + 2));
+	assert.equal(await fresh("/", "07:20:00"), minutes(60));
+
+	await offer(27, ["com", "org"]);
+	assert.equal(await fresh("/", "07:18:00"), minutes(29));
+	assert.equal(await fresh("/ds/tld/org", "07:18:00"), minutes(41));
+	assert.equal(await fresh("/ds/tld/org", "08:18:00"), soonest);
+	await read("com", 28, 27);
+	for (const path of ["/", "/ds/tlds", "/ds/algorithm/13", "/ds/tld/org"])
+		assert.equal(await fresh(path, "07:47:00"), minutes(12), path);
+
+	// Nothing more until the next day.
+	assert.equal(await fresh("/ds/tld/com", "07:47:00"), minutes(24 * 60));
+	// No run is as long as this.
+	assert.equal(await fresh("/", "15:47:00"), minutes(16 * 60));
+	await read("org", 40, 27);
+	assert.equal(await fresh("/", "07:57:00"), minutes(24 * 60 - 10));
+	assert.equal(await fresh("/method", "07:57:00"), null);
+});
+
+test("the first check-in is when the cron says", () => {
+	const m = /"crons": \["(\d+) (\d+)-\d+ \* \* \*"\]/.exec(
+	    readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"))!;
+	assert.equal(FIRST_HOUR, (Number(m[2]) * 60 + Number(m[1])) * 60_000);
 });

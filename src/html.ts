@@ -61,6 +61,8 @@ interface Page {
 	json?: boolean;
 	// Whether it names a domain, so that CC BY does not cover it.
 	names?: boolean;
+	// In how many seconds the browser is to load it again.
+	fresh?: number;
 }
 
 function page(p: Page): string {
@@ -77,7 +79,9 @@ in which top-level domains?</p></div>` :
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>${esc(p.title)}</title>
+${p.fresh === undefined ? "" : `<meta http-equiv="refresh" content="${
+	    p.fresh}">
+`}<title>${esc(p.title)}</title>
 <link rel="icon" type="image/svg+xml" href="/gull.svg">
 <link rel="stylesheet" href="/style.css">
 <link rel="alternate" type="text/plain" href="${p.path}.txt">
@@ -266,7 +270,7 @@ export function front(data: Data): string {
 	    t.lastRead : m, null);
 
 	return page({ title: "tldparams: DS parameters across the TLDs",
-	    path: "/ds", front: true, body: of === 0 ?
+	    path: "/ds", front: true, fresh: data.fresh, body: of === 0 ?
 	    `<section><p>No zone has been read yet. The first are read at about
 07:17 UTC each day.</p></section>` : `<section>
 <h2>Across the TLDs</h2>
@@ -296,7 +300,7 @@ ${[SEEN, RULES, SOURCES, TERMS].map(fold).join("\n")}
 
 export function everyTld(data: Data): string {
 	return page({ title: "All TLDs on tldparams", path: "/ds/tlds", json: false,
-	    body: `<div class="title"><h1 class="small">All TLDs</h1>
+	    fresh: data.fresh, body: `<div class="title"><h1 class="small">All TLDs</h1>
 <p>${many(data.tlds.length, "TLD")} whose zones we have been offered, ${
 	    count(readTlds(data))} of them read.</p></div>
 <section>
@@ -338,7 +342,7 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 		    }</td></tr>`;
 	}).join("\n");
 	return page({ title: `${zoneName(t.tld)} on tldparams`, path: zonePath(t.tld),
-	    body: `<div class="title"><h1>${esc(zoneName(t.tld))}</h1>
+	    fresh: data.fresh, body: `<div class="title"><h1>${esc(zoneName(t.tld))}</h1>
 <p>${data.sightings.length === 0 ? "" : `${many(distinct((s) => s.algorithm),
 	    "algorithm")} and ${many(distinct((s) => s.digestType),
 	    "digest type")} seen. `}${zoneState(t, data.asked).join(" ")}${
@@ -385,7 +389,7 @@ export function oneValue(data: Data, v: Value): string {
 	const of = readTlds(data);
 	const what = isAlgorithm ? "Algorithm" : "Digest type";
 	return page({ title: `${what} ${v.value}, ${v.name}, on tldparams`,
-	    path: valuePath(v), body: `<div class="title"><h1 class="small">${what
+	    path: valuePath(v), fresh: data.fresh, body: `<div class="title"><h1 class="small">${what
 	    } ${v.value}, ${esc(v.name)}</h1>
 <p>Seen in ${count(rows.size)} of the ${many(of, "TLD")} read. ${
 	    v.deny.length === 0 ? "The draft would have registries accept it." :

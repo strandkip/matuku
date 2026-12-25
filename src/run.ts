@@ -52,6 +52,9 @@ const HOUR = 60 * MINUTE;
 export const AFTER_STOP = 15 * MINUTE;
 // The Container is stopped after this long, whatever it is doing.
 export const MAX_RUN = 8 * HOUR;
+// When the first cron of each day is, after midnight UTC, as in
+// wrangler.jsonc: a test holds the two to agreeing.
+export const FIRST_HOUR = 7 * HOUR + 17 * MINUTE;
 // Check-ins that fail in a day before we leave CZDS alone until the
 // next, so that a wrong password is not tried again and again.
 export const MAX_FAILURES = 3;
