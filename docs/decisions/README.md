@@ -1,0 +1,11 @@
+# Decisions
+
+The design of matuku, and the places where it departs from, or adds to,
+the [Strandkip conventions](https://github.com/strandkip/conventions),
+and why.
+
+| No.  | Decision | Status |
+|------|----------|--------|
+| [0001](0001-a-worker-and-a-container.md) | A Worker in TypeScript, and a Container of sh and awk | Accepted |
+| [0002](0002-design.md) | The design | Accepted |
+| [0003](0003-what-we-take-from-czds.md) | What we take from CZDS | Accepted |

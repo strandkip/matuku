@@ -1,0 +1,23 @@
+{
+  "name": "matuku",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Which DS algorithms and digest types each TLD's registry accepts, with evidence, on Cloudflare Workers",
+  "license": "ISC",
+  "type": "module",
+  "scripts": {
+    "test": "make test",
+    "check": "make check",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2",
+    "wrangler": "4.177.0"
+  },
+  "engines": {
+    "node": ">=22.6"
+  }
+}

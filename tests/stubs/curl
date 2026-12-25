@@ -1,0 +1,50 @@
+#!/bin/sh
+#
+# Copyright (c) 2026 Joe Abley
+#
+# Permission to use, copy, modify, and distribute this software for any
+# purpose with or without fee is hereby granted, provided that the above
+# copyright notice and this permission notice appear in all copies.
+#
+# THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+# WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+# MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+# ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+# WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+# ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+# OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+#
+# Where any part of this software is not protected by copyright, the
+# author claims no rights in it, and anyone may use, copy, modify and
+# distribute it for any purpose without restriction. The disclaimer
+# above applies to it too.
+#
+# A stand-in for curl, for tests/run-tests.sh: serves $SERVE/NAME.gz for
+# a URL ending in /NAME, checks how it was called, and prints what
+# collect's -w format asks for. $SERVE/NAME.exit is its exit status, if
+# there is one.
+
+cat >"$SERVE/config"
+printf '%s\n' "$*" >>"$SERVE/args"
+[ -z "${TOKEN:-}" ] || echo leaked >"$SERVE/leaked"
+
+for url
+do
+  :
+done
+name=${url##*/}
+
+if [ -f "$SERVE/$name.gz" ]
+then
+  code=200
+  status=0
+  cat "$SERVE/$name.gz"
+else
+  code=404
+  status=22
+fi
+[ ! -f "$SERVE/$name.exit" ] || status=$(cat "$SERVE/$name.exit")
+
+printf 'http\t%s\nfetched\t123\nseconds\t1.5\n' "$code" >&2
+printf 'modified\tFri, 25 Dec 2026 00:10:00 GMT\r\n' >&2
+exit "$status"

@@ -1,0 +1,4 @@
+node_modules/
+joksh/
+.wrangler/
+.dev.vars

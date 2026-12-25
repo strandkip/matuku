@@ -1,0 +1,117 @@
+#!/bin/sh
+#
+# Copyright (c) 2026 Joe Abley
+#
+# Permission to use, copy, modify, and distribute this software for any
+# purpose with or without fee is hereby granted, provided that the above
+# copyright notice and this permission notice appear in all copies.
+#
+# THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+# WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+# MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+# ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+# WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+# ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+# OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+#
+# Where any part of this software is not protected by copyright, the
+# author claims no rights in it, and anyone may use, copy, modify and
+# distribute it for any purpose without restriction. The disclaimer
+# above applies to it too.
+#
+# collect: read TLD zones from CZDS, one at a time, and write what
+# zone.awk counts in each. A zone is never written to disk, and no name
+# from one is ever printed.
+#
+# usage: TOKEN=... ZONES='com=https://...' collect
+#
+# TOKEN is CZDS's token, good for 24 hours. ZONES is a list of zones,
+# each NAME=URL, separated by white space, read in that order.
+# MATUKU_OUT is the directory for the results, by default /var/matuku;
+# MATUKU_IDLE is how many seconds to wait at the end, by default 900, for
+# the Worker to read them and stop the Container.
+#
+# Each zone's result appears in the directory as NAME.result once it is
+# whole, whether the zone was read or not, and "done" once every zone
+# has been tried. A zone is tried once: CZDS allows one download of
+# each in 24 hours.
+
+set -u
+umask 077
+LC_ALL=C
+export LC_ALL
+
+here=${0%/*}
+out=${MATUKU_OUT:-/var/matuku}
+idle=${MATUKU_IDLE:-900}
+agent='matuku/0.1 (+https://github.com/strandkip/matuku)'
+
+# Kept out of the environment of everything started below.
+token=${TOKEN:?}
+unset TOKEN
+zones=${ZONES:?}
+
+case $token in
+*[!A-Za-z0-9._~+/=-]*)
+  echo 'collect: the token has characters no token has' >&2
+  exit 1
+  ;;
+esac
+
+# fetch URL: the zone's gzipped bytes on standard output, and what curl
+# says of the transfer in $out/transfer. The token goes in on standard
+# input, so that ps(1) never shows it. A transfer slower than 1,000
+# octets a second for two minutes is given up.
+fetch()
+{
+  printf 'header = "Authorization: Bearer %s"\n' "$token" |
+      curl -q -K - -s -f -L --max-redirs 3 --proto '=https' \
+          --connect-timeout 60 --speed-limit 1000 --speed-time 120 \
+          -A "$agent" -w "$format" "$1" 2>"$out/transfer"
+}
+
+format='%{stderr}http\t%{http_code}\nfetched\t%{size_download}\n'
+format=$format'seconds\t%{time_total}\nmodified\t%header{last-modified}\n'
+
+rm -f "$out/done"
+
+for item in $zones
+do
+  zone=${item%%=*}
+  url=${item#*=}
+
+  case $zone in
+  ''|*[!a-z0-9-]*)
+    echo 'collect: a zone name that is not a TLD' >&2
+    continue
+    ;;
+  esac
+
+  rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/counts"
+  { fetch "$url"; echo "$?" >"$out/curl"; } |
+      { gzip -dc 2>/dev/null; echo "$?" >"$out/gzip"; } |
+      ${AWK:-awk} -v zone="$zone" -f "$here/zone.awk" >"$out/counts"
+  status=$?
+
+  {
+    printf 'zone\t%s\n' "$zone"
+    printf 'curl\t%s\n' "$(cat "$out/curl")"
+    printf 'gzip\t%s\n' "$(cat "$out/gzip")"
+    printf 'awk\t%s\n' "$status"
+    tr -d '\r' <"$out/transfer"
+    cat "$out/counts"
+    printf 'end\t%s\n' "$zone"
+  } >"$out/result.new"
+  mv "$out/result.new" "$out/$zone.result"
+done
+
+rm -f "$out/transfer" "$out/curl" "$out/gzip" "$out/counts"
+
+# CPU used by everything above, as "user system", for the trial run.
+times >"$out/times"
+awk 'NR == 2 { printf "cpu\t%s %s\n", $1, $2 }' "$out/times" >"$out/done.new"
+rm -f "$out/times"
+echo 'done' >>"$out/done.new"
+mv "$out/done.new" "$out/done"
+
+sleep "$idle"

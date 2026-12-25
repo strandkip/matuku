@@ -1,0 +1,13 @@
+# What this repository is and where it stands, for its GitHub
+# description and topics and for https://github.com/strandkip. Keep it
+# true: change it in the same pull request as the work that changes it.
+# The keys are described in tools/profile in strandkip/conventions.
+rank: 85
+description: Which DS algorithms and digest types each TLD's registry accepts, with dated evidence from zone files, the DNS and the registries themselves.
+state: new
+note: trial run, no site yet
+agents: An observatory of the DS parameters (algorithm and digest type)
+agents: that TLD registries accept. So far, a trial that reads zones from
+agents: ICANN's CZDS in a Cloudflare Container and counts them; signed DNS
+agents: answers as proof, statements from registry operators, pages and
+agents: JSON are planned.

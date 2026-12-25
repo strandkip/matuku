@@ -1,0 +1,44 @@
+// matuku on Cloudflare Workers. See docs/setup.md for deploying it.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "matuku",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	// No address: there is nothing to visit until the first release.
+	"workers_dev": false,
+	"preview_urls": false,
+	"send_metrics": false,
+	// Workers Logs keeps what the Worker prints, and its errors, for
+	// seven days: counts and TLDs, never a name from a zone
+	// (docs/decisions/0003).
+	"observability": {
+		"enabled": true,
+		"logs": { "invocation_logs": false }
+	},
+	// Hourly from 07:17 UTC: CZDS says each day's files are ready after
+	// 06:00. One check-in a day; the later hours are for when it fails
+	// (src/run.ts).
+	"triggers": { "crons": ["17 7-23 * * *"] },
+	// The zones to read in the trial run: a small one, then COM.
+	"vars": { "ZONES": "museum com" },
+	"containers": [
+		{
+			"class_name": "Collector",
+			"scheduling_policy": "durable_object",
+			"images": {
+				"collector": {
+					"dockerfile": "./container/Dockerfile"
+				}
+			}
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{ "name": "COLLECTOR", "class_name": "Collector" }
+		]
+	},
+	"exports": {
+		"Collector": { "type": "durable-object", "storage": "sqlite" }
+	},
+	"limits": { "cpu_ms": 30000 }
+}
