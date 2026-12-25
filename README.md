@@ -1,10 +1,10 @@
 # matuku
 
 Which DS algorithms and digest types each TLD's registry accepts, with
-dated evidence that anyone can check. When it is finished, it will be
-able to say, for example, that algorithm 8 with digest type 2 is
-published in COM, since when, and show the signed DNS answer that
-proves it.
+dated evidence that anyone can check. It can say, for example, that
+algorithm 8 with digest type 2 is published in COM, since when, and show
+the signed DNS answer that proves it. The results are at
+https://tldparams.org.
 
 The matuku, or Australasian bittern, is more often detected than seen.
 
@@ -29,19 +29,20 @@ turn. No zone is ever written to disk. For each pair, up to eight names
 pass to the Worker to be looked up, and all but the one that proves the
 pair are forgotten.
 
-The results will be at https://tldparams.org, which has nothing to show
-yet. It will judge what it finds by the rules proposed in
+The site shows the algorithms and digest types across the TLDs, each TLD
+at a glance, and each proof. It judges what it finds by the rules proposed
+in
 [draft-jabley-regext-allowable-dnssec-parameters](https://datatracker.ietf.org/doc/draft-jabley-regext-allowable-dnssec-parameters/),
-applied to IANA's registries as they are that day.
+applied to IANA's registries as they are that day. Every page has a text
+version at the same address with `.txt`, and most have `.json`; the front
+page's are https://tldparams.org/ds.txt and https://tldparams.org/ds.json.
 
 ## What comes next
 
-1. Pages: algorithms and digest types across the TLDs, and each TLD at a
-   glance.
-2. Statements from registry operators, such as an archived web page or
+1. Statements from registry operators, such as an archived web page or
    an e-mail, added to this repository by pull request.
-3. Charts over time.
-4. Other kinds of evidence, such as DNSSEC practice statements and
+2. Charts over time.
+3. Other kinds of evidence, such as DNSSEC practice statements and
    tests over EPP.
 
 The design and its reasons are in
@@ -80,6 +81,11 @@ does not, nothing restricts its use: the end of LICENCE says so.
 
 The gull is not covered by it, and all rights in the drawing are
 reserved; see [LICENCE.artwork](LICENCE.artwork).
+
+What the site publishes is not covered by it either. Its visualisations,
+analysis and totals are under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its proofs name
+domains, and may not be used for marketing or to solicit anyone.
 
 This repository follows the
 [Strandkip conventions](https://github.com/strandkip/conventions),

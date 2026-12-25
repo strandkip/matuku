@@ -215,12 +215,16 @@ export async function database(): Promise<{ db: any; d1: D1Database }> {
 		all: async () => ({ results: db.prepare(sql).all(...args) }),
 		first: async () => db.prepare(sql).get(...args) ?? null,
 		run: async () => db.prepare(sql).run(...args),
+		// D1 answers a batch with the rows of each statement.
+		any: async () => ({ results: db.prepare(sql).all(...args) }),
 	});
 	return { db, d1: {
 		prepare: (sql: string) => statement(sql, []),
 		batch: async (list: any[]) => {
+			const done = [];
 			for (const s of list)
-				await s.run();
+				done.push(await s.any());
+			return done;
 		},
 	} as unknown as D1Database };
 }
@@ -230,5 +234,10 @@ export class MemoryBucket {
 
 	async put(key: string, body: string): Promise<void> {
 		this.objects.set(key, body);
+	}
+
+	async get(key: string): Promise<{ text(): Promise<string> } | null> {
+		const body = this.objects.get(key);
+		return body === undefined ? null : { text: async () => body };
 	}
 }

@@ -109,6 +109,28 @@ export class CloudStore implements Store {
 				    value ->> 'odd_ds', value ->> 'delegations',
 				    value ->> 'signed'
 				FROM json_each(?)`).bind(day, rows),
+			this.db.prepare(`
+				INSERT INTO tlds (tld, first_read, last_read,
+				    delegations, signed, last_tried, why)
+				SELECT value ->> 'tld',
+				    iif(value ->> 'why' IS NULL, ?1, NULL),
+				    iif(value ->> 'why' IS NULL, ?1, NULL),
+				    iif(value ->> 'why' IS NULL,
+					value ->> 'delegations', NULL),
+				    iif(value ->> 'why' IS NULL,
+					value ->> 'signed', NULL),
+				    ?1, value ->> 'why'
+				FROM json_each(?2) WHERE true
+				ON CONFLICT DO UPDATE SET
+				    first_read = coalesce(first_read,
+					excluded.first_read),
+				    last_read = coalesce(excluded.last_read,
+					last_read),
+				    delegations = coalesce(excluded.delegations,
+					delegations),
+				    signed = coalesce(excluded.signed, signed),
+				    last_tried = excluded.last_tried,
+				    why = excluded.why`).bind(day, rows),
 			// So that what is stored is the last report, whole.
 			this.db.prepare(`
 				DELETE FROM totals WHERE day = ? AND tld IN

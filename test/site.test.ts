@@ -1,0 +1,308 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { parseRegistry, type Entry, type Registry } from "../src/iana.ts";
+import { NO_OFFERS, update } from "../src/offers.ts";
+import { parseResults } from "../src/report.ts";
+import { answer } from "../src/site.ts";
+import { CloudStore } from "../src/store.ts";
+import { rough, share } from "../src/words.ts";
+import { FILE, render } from "../tools/art.ts";
+import { database, iana, MemoryBucket, report } from "./helpers.ts";
+
+// Made-up registries: algorithms 5, 8, 13, 18 and 19 are to be accepted, and
+// digest types 2 and 4.
+function registry(accept: Record<number, string>, denied: string): Registry {
+	const entry = (n: number): Entry => ({ from: n, to: n,
+	    description: accept[n] ?? "Unassigned",
+	    mnemonic: accept[n] === undefined ? null : `N<${n}>`,
+	    use: n === 5 ? "MUST NOT" : "MAY", validate: "MAY",
+	    deny: accept[n] === undefined ? [denied as any] : [],
+	    references: [] });
+	return { updated: "2026-12-03",
+	    entries: Array.from({ length: 256 }, (_, n) => entry(n)) };
+}
+
+const DAYS = ["2026-12-26", "2026-12-27"];
+
+// COM read on both days, with 13/2, 8/2 on the first alone, and 18/2 and 1/1
+// on the second; MUSEUM only on the first, and then not offered; ORG never.
+async function make(options: { empty?: boolean; unread?: boolean } = {}) {
+	const { db, d1 } = await database();
+	const bucket = new MemoryBucket();
+	const store = new CloudStore(d1, bucket as unknown as R2Bucket);
+	const site = { DB: d1, BUCKET: bucket as unknown as R2Bucket };
+	const ask = (path: string, method = "GET") => answer(
+	    new Request(`https://tldparams.org${path}`, { method }), site);
+	const get = async (path: string) => (await ask(path)).text();
+	const made = { ask, get, store, bucket, db };
+	if (options.empty)
+		return made;
+	const xml = iana("algorithms");
+	// An older version of the registry, to be passed over.
+	await store.registry("algorithms", xml, parseRegistry("algorithms", xml),
+	    1);
+	await store.registry("algorithms", "new", registry({ 5: "Five",
+	    8: "Eight", 13: "Thirteen", 18: "Eighteen", 19: "Nineteen" },
+	    "must-not-validate"), 2);
+	await store.registry("digests", "new", registry({ 2: "Two", 4: "Four" },
+	    "must-not-delegate"), 2);
+	if (options.unread)
+		return made;
+	const only = (zone: string, pairs: string, changes = {}) =>
+	    report(zone, changes).replace(/(pair.*\n)+/, pairs);
+	let offers = NO_OFFERS;
+	for (const [day, zones, text] of [
+	    [DAYS[0], ["com", "museum", "org"], only("com", "pair\t13\t2\t2000\n" +
+		"pair\t8\t2\t7\n") + only("museum", "pair\t13\t2\t1\n") +
+		only("org", "", { gzip: "1" })],
+	    [DAYS[1], ["com", "org"], only("com", "pair\t13\t2\t2100\n" +
+		"pair\t18\t2\t1\npair\t1\t1\t3\n") +
+		only("org", "", { gzip: "1" })]] as [string, string[], string][]) {
+		offers = update(offers, day, zones).offers;
+		await store.offered(day, 1, offers);
+		await store.readings(day, parseResults(text).reports);
+	}
+	return made;
+}
+
+// The response to "one.com. IN DS", with one DS.
+const RESPONSE = Uint8Array.from([0, 0, 0x84, 0, 0, 1, 0, 1, 0, 0, 0, 0,
+    3, 111, 110, 101, 3, 99, 111, 109, 0, 0, 43, 0, 1,
+    0xc0, 12, 0, 43, 0, 1, 0, 0, 14, 16, 0, 6, 0, 1, 13, 2, 0xab, 0xcd]);
+
+const proof = (at: number, server = "192.0.2.1", verdict = "valid") => ({
+	tld: "com", algorithm: 13, digestType: 2, name: "one.com",
+	verdict: verdict as "valid", answers: [{ question: "one.com. IN DS",
+	server, at, response: RESPONSE }] });
+
+const rowOf = (page: string, start: string): string =>
+    page.split("<tr").find((r) => r.includes(start)) ?? "";
+
+test("the front page has every value the draft accepts, however rare",
+    async () => {
+	const { get } = await make();
+	const page = await get("/");
+	const heads = [...page.matchAll(
+	    /class="alg" href="\/ds\/algorithm\/(\d+)"/g)].map((m) => m[1]);
+	// The post-quantum ones first.
+	assert.deepEqual(heads, ["18", "19", "5", "8", "13"]);
+	assert.match(page, /colspan="3">Post-quantum</);
+	const cells = (n: number) => [...rowOf(page,
+	    `class="alg" href="/ds/algorithm/${n}"`)
+	    .matchAll(/<td>.*?>([^<>]+)<\/(?:a|div)><\/td>/gs)].map((m) => m[1]);
+	assert.deepEqual(cells(13), ["100%", "none"]);
+	assert.deepEqual(cells(18), ["50%", "none"]);
+	assert.deepEqual(cells(19), ["none", "none"]);
+	assert.match(page, /18 Eighteen<\/a>: seen in 1 TLD: <a [^>]*>com<\/a> since 27 December 2026\./);
+	assert.match(page, /19 Nineteen<\/a>: not observed yet\./);
+	assert.match(page, /signing <b class="warn">MUST NOT<\/b>/);
+});
+
+test("what the draft would deny is there, folded, with why", async () => {
+	const { get } = await make();
+	for (const path of ["/", "/ds/tld/com"]) {
+		const page = await get(path);
+		assert.match(page, /<details><summary>Seen, but the draft would deny it: 1 pair</);
+		assert.match(rowOf(page.slice(page.indexOf("would deny it")),
+		    "1 Unassigned with Unassigned"),
+		    /algorithm 1 MUST NOT be used for validation; digest type 1 MUST NOT be used for delegation/);
+	}
+	assert.match(await get("/ds/algorithm/1"), /would have registries deny it/);
+});
+
+test("a TLD's page keeps apart seen, seen before and not observed",
+    async () => {
+	const { get } = await make();
+	const com = await get("/ds/tld/com");
+	const cell = (n: number) => rowOf(com, `href="/ds/algorithm/${n}"`);
+	assert.match(cell(13), /class="cell s6"[^>]*>Seen<small>2\.1 k</);
+	assert.match(cell(8), /class="cell old"[^>]*>Seen<small class="full">until 26 December 2026</);
+	assert.match(cell(19), /Not observed/);
+	assert.match(com, /4 algorithms and 2 digest types seen\. Zone last read on 27 December 2026\./);
+	assert.doesNotMatch(com, /could not be read|has not offered/);
+});
+
+test("a TLD not offered, not read and unknown are three things", async () => {
+	const { get, ask } = await make();
+	const museum = await get("/ds/tld/museum");
+	assert.match(museum, /Zone last read on 26 December 2026\. CZDS has not offered it to us since 26 December 2026\./);
+	const org = await get("/ds/tld/org");
+	assert.match(org, /has not been read yet\. On 27 December 2026 it could not be read\./);
+	assert.match(org, /aria-label="no zone data"/);
+	assert.doesNotMatch(org, /class="cell none"/);
+	assert.match(rowOf(await get("/ds/tlds"), ">org<"),
+	    /aria-label="no zone data"/);
+	for (const form of ["", ".txt", ".json"]) {
+		const lost = await ask(`/ds/tld/nl${form}`);
+		assert.equal(lost.status, 404);
+		assert.match(await lost.text(), /CZDS has never offered us/);
+	}
+});
+
+test("text and JSON say the same", async () => {
+	const { get, ask } = await make();
+	const front = await get("/ds.txt");
+	assert.match(front, /^13 +N<13> +2 +N<2> +2 +2026-12-26 +accept$/m);
+	assert.match(front, /^1 .* 1 +2026-12-27 +deny: algorithm 1 /m);
+	assert.match(front, /not observed anywhere:\n  algorithm 5 N<5>\n  algorithm 19 N<19>\n  digest type 4/);
+	const json = JSON.parse(await get("/ds.json"));
+	assert.equal(json.tldsRead, 2);
+	assert.deepEqual(json.pairs.find((p: any) => p.algorithm === 1),
+	    { algorithm: 1, digestType: 1, tlds: 1, first: DAYS[1],
+	    draft: "deny" });
+	assert.equal(json.algorithms.find((a: any) => a.value === 19).draft,
+	    "accept");
+	assert.equal((await ask("/ds.json")).headers
+	    .get("Access-Control-Allow-Origin"), "*");
+	const com = JSON.parse(await get("/ds/tld/com.json"));
+	assert.equal(com.lastRead, DAYS[1]);
+	assert.deepEqual(com.pairs.map((p: any) => [p.algorithm, p.last,
+	    p.delegations]), [[1, DAYS[1], 3], [8, DAYS[0], 7],
+	    [13, DAYS[1], 2100], [18, DAYS[1], 1]]);
+	assert.match(await get("/ds/tld/com.txt"), /^8 .* 7 +2026-12-26 +2026-12-26 +- +accept$/m);
+	assert.match(await get("/ds/tlds.txt"), /^com +2026-12-27 +4 +3 +1,8,13,18 +1,2$/m);
+	assert.match(await get("/ds/digest/2.txt"), /^museum +13 /m);
+	assert.equal(JSON.parse(await get("/ds/algorithm/13.json")).seen.length,
+	    2);
+	assert.match(await get("/method.txt"), /not\s+be\s+used\s+for\s+marketing/);
+	for (const text of [front, await get("/ds/tld/com.txt")])
+		assert.doesNotMatch(text, / $/m);
+});
+
+test("a proof names its domain, with the notice and no licence", async () => {
+	const { get, ask, store } = await make();
+	const at = Date.parse("2026-12-26T07:44:00Z");
+	await store.proofs([proof(at)]);
+	let page = await get("/ds/proof/com/13-2");
+	assert.match(page, /<h2>Proof: 26 December 2026, 07:44 UTC</);
+	assert.doesNotMatch(page, /First proof/);
+	await store.proofs([proof(at + 86_400_000,
+	    "https://cloudflare-dns.com/dns-query", "unsupported")]);
+	page = await get("/ds/proof/com/13-2");
+	assert.match(page, /Latest proof: 27 December[^]*public resolver[^]*cannot\ncheck[^]*First proof: 26 December[^]*own server at 192\.0\.2\.1[^]*validated/);
+	assert.match(page, /one\.com\. 3600 IN DS 1 13 2 ABCD/i);
+	const text = await get("/ds/proof/com/13-2.txt");
+	for (const body of [page, text]) {
+		assert.match(body, /marketing/);
+		assert.doesNotMatch(body, /creativecommons/);
+	}
+	for (const path of ["", ".txt", "/first.json", "/latest.json"])
+		assert.equal((await ask(`/ds/proof/com/13-2${path}`)).headers
+		    .get("X-Robots-Tag"), "noindex");
+	assert.equal(JSON.parse(await get("/ds/proof/com/13-2/first.json")).name,
+	    "one.com");
+	// No other page names it.
+	for (const path of ["/", "/ds.txt", "/ds.json", "/ds/tld/com",
+	    "/ds/tld/com.txt", "/ds/tld/com.json", "/ds/tlds", "/ds/algorithm/13"])
+		assert.doesNotMatch(await get(path), /one\.com/);
+	assert.match(await get("/ds/tld/com"), /href="\/ds\/proof\/com\/13-2"[^>]*>Seen/);
+	for (const path of ["8-2", "13-2.json", "999-2", "013-2", "8-2/first.json"])
+		assert.equal((await ask(`/ds/proof/com/${path}`)).status, 404);
+});
+
+test("looking up what someone typed", async () => {
+	const { ask } = await make({ empty: true });
+	const to = async (typed: string) => (await ask("/ds/lookup?tld=" +
+	    encodeURIComponent(typed))).headers.get("Location");
+	for (const typed of ["com", " .COM ", "com.", "www.example.com"])
+		assert.equal(await to(typed), "/ds/tld/com");
+	assert.equal(await to("\u0440\u0444"), "/ds/tld/xn--p1ai");
+	for (const typed of ["", ".", "a/b", "a@b", "a:1", "<b>", "a b", "\\", "-"])
+		assert.equal(await to(typed), null, typed);
+	assert.equal((await ask("/ds/lookup")).status, 404);
+});
+
+test("before there is anything to show", async () => {
+	const nothing = await make({ empty: true });
+	for (const path of ["/", "/ds.json", "/ds/tld/com", "/ds/tlds.txt"])
+		assert.equal((await nothing.ask(path)).status, 503);
+	const { get } = await make({ unread: true });
+	assert.match(await get("/"), /No zone has been read yet/);
+	assert.equal(JSON.parse(await get("/ds.json")).tldsRead, 0);
+});
+
+test("words that are not ours are escaped, and there is no JavaScript",
+    async () => {
+	const { get, ask } = await make();
+	for (const path of ["/", "/ds/tlds", "/ds/tld/com", "/ds/algorithm/13",
+	    "/ds/digest/2", "/method", "/ds/tld/nl", "/nowhere"]) {
+		const page = await ask(path);
+		assert.match(page.headers.get("Content-Security-Policy")!,
+		    /^default-src 'none'/);
+		const text = await page.text();
+		assert.doesNotMatch(text, /<script|N<\d|undefined|null|NaN/, path);
+	}
+	assert.match(await get("/"), /N&#60;13&#62;/);
+});
+
+test("the front page explains the strandkip", async () => {
+	const { get, ask } = await make();
+	assert.match(await get("/"), /This <a href="https:\/\/strandkip\.nl\/">strandkip<\/a> is\sdressed as a matuku/);
+	const gull = await ask("/gull.svg");
+	assert.equal(gull.headers.get("Content-Type"), "image/svg+xml");
+	assert.match(await gull.text(), /^<svg [^]*<\/svg>\n$/);
+	assert.equal(readFileSync(FILE, "utf8"), render(), "run make art");
+	assert.match((await ask("/style.css")).headers.get("Content-Type")!,
+	    /^text\/css/);
+});
+
+test("other methods and addresses", async () => {
+	const { ask } = await make();
+	const head = await ask("/", "HEAD");
+	assert.equal(head.status, 200);
+	assert.equal(await head.text(), "");
+	const post = await ask("/", "POST");
+	assert.equal(post.status, 405);
+	assert.equal(post.headers.get("Allow"), "GET, HEAD");
+	assert.equal((await ask("/ds")).headers.get("Location"), "/");
+	for (const path of ["/ds/algorithm/256", "/ds/algorithm/013", "/ds/tld/COM",
+	    "/ds/tld/a.b", "/method.json", "/ds/tlds.json", "/ds/"])
+		assert.equal((await ask(path)).status, 404, path);
+});
+
+test("shares and short numbers do not round to nothing or to all", () => {
+	assert.deepEqual([share(1, 1035), share(10, 1035), share(11, 1035),
+	    share(1034, 1035), share(1035, 1035)],
+	    ["1 TLD", "10 TLDs", "1%", "99%", "100%"]);
+	assert.deepEqual([1, 999, 1000, 9949, 9950, 48_123, 999_499, 999_500,
+	    2_123_456, 170_991_895].map(rough), ["1", "999", "1.0 k", "9.9 k",
+	    "10 k", "48 k", "999 k", "1.0 M", "2.1 M", "171 M"]);
+});
+
+test("the newest reading of each TLD is kept, and the old ones make it too",
+    async () => {
+	const { db, store } = await make();
+	// COM fails on the third day, and ORG is read at last.
+	await store.readings("2026-12-28", parseResults(report("com",
+	    { gzip: "1" }) + report("org")).reports);
+	const all = () => JSON.stringify(
+	    db.prepare("SELECT * FROM tlds ORDER BY tld").all());
+	const kept = all();
+	assert.match(kept, /"tld":"com","first_read":"2026-12-26","last_read":"2026-12-27","delegations":4,"signed":3,"last_tried":"2026-12-28","why":"[^"]+"}/);
+	assert.match(kept, /"tld":"org","first_read":"2026-12-28","last_read":"2026-12-28","delegations":4,"signed":3,"last_tried":"2026-12-28","why":null/);
+	db.exec("DROP TABLE tlds");
+	db.exec(readFileSync("migrations/0003_tlds.sql", "utf8"));
+	assert.equal(all(), kept);
+});

@@ -1,0 +1,162 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/*
+ * The site's one stylesheet, served as /style.css.
+ */
+
+export const STYLE = `:root { --ink: #22323f; --dim: #526472; --line: #d9e1e7;
+  --navy: #1f4866; --rule: #7c8d9a; --pale: #f1f5f8; --warn: #8a2c14;
+  color-scheme: light }
+* { box-sizing: border-box }
+body { margin: 0 auto; max-width: 1168px; padding: 0 24px 48px;
+  font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: #fff }
+a { color: var(--navy) }
+a:hover { color: #b8381c }
+h1, h2, p { margin: 0 }
+h2 { font-size: 22px; line-height: 1.3 }
+section { margin-top: 48px }
+.dim, .sub { color: var(--dim) }
+.sub { margin: 4px 0 16px; max-width: 72ch }
+.warn { color: var(--warn) }
+header { display: flex; flex-wrap: wrap; align-items: flex-end;
+  justify-content: space-between; gap: 12px 32px; padding-top: 24px;
+  border-bottom: 3px solid #5f7a3d }
+.brand { display: flex; align-items: flex-end; gap: 20px; min-width: 0 }
+.brand img { display: block; flex: none }
+.brand div { padding-bottom: 20px; min-width: 0 }
+.front .brand { flex: 1 1 460px }
+.front h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em }
+.front .brand p { margin-top: 4px; font-size: 18px; color: var(--dim) }
+.brand a { font-size: 24px; font-weight: 700; color: var(--ink);
+  text-decoration: none }
+form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px;
+  padding-bottom: 20px }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 14px;
+  color: var(--dim) }
+input, button { font: inherit; height: 44px; border-radius: 6px }
+input { width: 180px; padding: 0 12px; font-size: 18px; color: var(--ink);
+  border: 1px solid var(--rule); background: #fff }
+button { padding: 0 20px; border: 0; font-weight: 600; color: #fff;
+  background: var(--navy); cursor: pointer }
+.title { display: flex; flex-wrap: wrap; align-items: baseline;
+  justify-content: space-between; gap: 8px 32px; margin-top: 40px }
+.title h1 { font-size: clamp(36px, 9vw, 72px); line-height: 1;
+  letter-spacing: -0.03em; overflow-wrap: anywhere }
+.title h1.small { font-size: clamp(28px, 6vw, 40px); line-height: 1.1;
+  letter-spacing: -0.02em }
+.title p { font-size: 18px; color: var(--dim); max-width: 60ch }
+.pair { display: flex; flex-wrap: wrap; align-items: baseline;
+  justify-content: space-between; gap: 4px 24px }
+.wide { overflow-x: auto }
+table { border-collapse: separate; border-spacing: 0; width: 100% }
+.grid { table-layout: fixed }
+.grid th { font-weight: 400; padding: 0 4px 8px 0; text-align: center;
+  vertical-align: bottom; line-height: 1.3 }
+.grid th:first-child { width: 37%; text-align: left; padding-right: 12px }
+.grid thead th:first-child { font-size: 14px; color: var(--dim) }
+.grid tbody th { vertical-align: middle; padding-bottom: 4px }
+.grid tbody th[colspan] { width: auto; padding: 20px 0 8px; font-size: 14px;
+  font-weight: 600; color: var(--dim) }
+.grid tbody:first-of-type th[colspan] { padding-top: 4px }
+.grid td { padding: 0 4px 4px 0 }
+.grid strong, .no { font-size: 20px; font-variant-numeric: tabular-nums }
+.grid a { text-decoration: none; color: inherit }
+.grid a:hover { text-decoration: underline }
+.alg { display: flex; align-items: center; gap: 12px; min-height: 48px }
+.alg strong { min-width: 42px }
+.alg span { font-size: 15px; min-width: 0; overflow-wrap: anywhere }
+.alg small, .grid thead small { display: block; font-size: 13px;
+  color: var(--dim) }
+.alg small .warn, .grid thead small .warn { color: var(--warn) }
+.cell { display: flex; flex-direction: column; align-items: center;
+  justify-content: center; min-height: 48px; border-radius: 4px;
+  font-size: 18px; font-weight: 600; line-height: 1.25; text-align: center;
+  font-variant-numeric: tabular-nums }
+.cell small { font-size: 14px; font-weight: 400 }
+.none { border: 1px dashed #b4c1cb; font-size: 14px; font-weight: 400;
+  color: var(--dim) }
+.s1 { background: #e6eef4 } .s2 { background: #c9dbe8 }
+.s3 { background: #a3c1d6 } .s4 { background: #7ba5c1 }
+.grid a.s5, .grid a.s6 { color: #fff }
+.s5 { background: #3f6f92 } .s6 { background: var(--navy) }
+.grid a.old { background: #c9dbe8 }
+.lines th, .lines td { padding: 10px 12px 10px 0; text-align: left;
+  font-weight: 400; vertical-align: top; border-bottom: 1px solid var(--line) }
+.lines thead th { padding: 0 12px 8px 0; font-size: 14px; color: var(--dim);
+  vertical-align: bottom; border-bottom-color: var(--rule) }
+.lines tbody th { font-weight: 600 }
+.lines tbody tr:last-child > * { border-bottom: 0 }
+.lines .num { text-align: right; font-variant-numeric: tabular-nums }
+.dots { min-width: 960px; table-layout: fixed }
+.dots th, .dots td { padding: 0 2px; height: 44px; text-align: center;
+  vertical-align: middle }
+.dots thead th { height: auto; padding: 0 2px 8px; font-weight: 600 }
+.dots th:first-child { width: 150px; text-align: left; font-size: 17px;
+  overflow-wrap: anywhere }
+.dots thead th:first-child { font-size: 14px; font-weight: 400 }
+.dots .d { background: var(--pale) }
+.dots .pq { background: #eff4e8 }
+.dash, .gap, .dots i, .dots b, .key i, .key b { display: inline-block;
+  vertical-align: middle; overflow: hidden; text-indent: 100vw;
+  white-space: nowrap; forced-color-adjust: none }
+.dots i, .key i { width: 14px; height: 14px; border-radius: 50%;
+  background: var(--navy) }
+.dash, .dots b, .key b { width: 8px; height: 2px; background: var(--rule) }
+.gap { width: 100%; height: 14px; border-radius: 3px;
+  background: repeating-linear-gradient(135deg, #c9d3da 0 2px,
+    transparent 2px 6px) }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px;
+  font-size: 14px; color: var(--dim) }
+.key span { display: flex; align-items: center; gap: 6px }
+.key .gap { width: 28px }
+.folds { border-top: 1px solid var(--line) }
+details { border-bottom: 1px solid var(--line) }
+summary { cursor: pointer; padding: 12px 0; font-weight: 600 }
+details > p, .prose p { padding-bottom: 16px; max-width: 68ch;
+  color: var(--dim) }
+details > .wide { padding-bottom: 16px }
+.prose h2 { margin: 24px 0 4px }
+pre { overflow-x: auto; margin: 12px 0; padding: 12px 16px; border-radius: 6px;
+  background: var(--pale); font-size: 14px }
+.notice { margin-top: 24px; padding: 12px 16px; border-left: 3px solid
+  var(--warn); background: var(--pale); max-width: 76ch }
+footer { margin-top: 24px; font-size: 14px; color: var(--dim) }
+footer p { margin-top: 12px; max-width: 76ch }
+.brief { display: none }
+@media (max-width: 600px) {
+  body { padding: 0 16px 32px }
+  .front h1 { font-size: 34px }
+  .front .brand p { font-size: 16px }
+  .front .brand img { width: 96px; height: 96px }
+  .alg { flex-direction: column; align-items: flex-start;
+    justify-content: center; gap: 0 }
+  .alg span { font-size: 13px; line-height: 1.2 }
+  .brief { display: inline }
+  /* Out of sight, but still read aloud. */
+  .full { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%) }
+  .alg small, .grid thead small { display: none }
+  .grid thead th { font-size: 13px }
+  .cell { font-size: 16px }
+  .cell small { font-size: 13px }
+}
+`;

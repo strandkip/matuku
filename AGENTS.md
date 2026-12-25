@@ -33,7 +33,11 @@ than the evidence shows.
 - `src/collector.ts`: the Durable Object that gives it the real ones,
   the only file that imports `cloudflare:workers`; the tests do not load
   it. `src/index.ts`: the Worker.
-- `src/page.ts`: the page at tldparams.org until the first release.
+- `src/site.ts`: the site at tldparams.org: what is at each address.
+  `src/data.ts` reads what a page needs from D1. `src/html.ts` and
+  `src/text.ts` make the pages, and their text and JSON versions, with
+  the phrases that both use in `src/words.ts`. `src/style.ts` is the
+  style sheet.
 - `art/matuku.svg`: the site's gull, drawn in strandkip/private
   (`graphics/avatars/`) and copied here. `make art` builds
   `src/art.data.ts` from it. It is not under the ISC licence, but
@@ -65,7 +69,8 @@ than the evidence shows.
   classification of our own. IANA's requirement levels are shown beside
   it as facts. The revision followed is named in `src/iana.ts`; when a
   new one appears, compare it and change both.
-- The front page explains the gull (Joe, 25 December 2026).
+- The front page explains the gull, in Joe's own words (25 December
+  2026). The site follows the mock-up he approved that day.
 - Everything the draft would accept is always shown, however rare. The
   post-quantum algorithms are the most interesting: never fold them away
   (Joe, 25 December 2026).
@@ -105,6 +110,13 @@ than the evidence shows.
   servers from a Docker build. The image needs no packages, so it can be
   built there. `npx wrangler dev --test-scheduled` runs the whole thing
   with Docker, given a stand-in for CZDS.
+
+- `tlds` in D1 is worked out from `readings`, and holds the newest one of
+  each TLD, so that a page need not read every day there has been.
+- No JavaScript in any page. Only proofs name a domain: they carry the
+  notice against marketing in place of CC BY 4.0, and are not indexed.
+- The page of all TLDs has a cell for every value in every TLD, some
+  18,000: keep each one's markup short.
 
 ## Build and test
 
