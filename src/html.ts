@@ -147,8 +147,10 @@ function grid(data: Data, cell: (a: Value, d: Value) => string): string {
 	    name}</th></tr>\n${list.map(row).join("\n")}</tbody>`;
 	return `<table class="grid">
 <thead><tr><th scope="col">Algorithm, by digest type</th>${head}</tr></thead>
-${group("Post-quantum", algorithms.filter((a) => POST_QUANTUM.has(a.value)))}
-${group("Others", algorithms.filter((a) => !POST_QUANTUM.has(a.value)))}
+${group("Post-Quantum Algorithms",
+    algorithms.filter((a) => POST_QUANTUM.has(a.value)))}
+${group("Traditional Algorithms",
+    algorithms.filter((a) => !POST_QUANTUM.has(a.value)))}
 </table>`;
 }
 

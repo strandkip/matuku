@@ -116,7 +116,8 @@ test("the front page has every value the draft accepts, however rare",
 	    /class="alg" href="\/ds\/algorithm\/(\d+)"/g)].map((m) => m[1]);
 	// The post-quantum ones first.
 	assert.deepEqual(heads, ["18", "19", "5", "8", "13"]);
-	assert.match(page, /colspan="3">Post-quantum</);
+	assert.match(page, /colspan="3">Post-Quantum Algorithms</);
+	assert.match(page, /colspan="3">Traditional Algorithms</);
 	const cells = (n: number) => [...rowOf(page,
 	    `class="alg" href="/ds/algorithm/${n}"`)
 	    .matchAll(/<td><(?:a|div)[^>]*>(.*?)<\/(?:a|div)><\/td>/gs)]
