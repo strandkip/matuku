@@ -20,7 +20,9 @@
  */
 
 /*
- * The site's one stylesheet, served as /style.css.
+ * The site's one stylesheet, which is in every page. As a file of its own it
+ * could come from the old Worker just after a deploy, to go with a page from
+ * the new one, and a phone did show that (Joe, 25 December 2026).
  */
 
 export const STYLE = `:root { --ink: #22323f; --dim: #526472; --line: #d9e1e7;
@@ -57,7 +59,8 @@ input { width: 180px; padding: 0 12px; font-size: 18px; color: var(--ink);
   border: 1px solid var(--rule); background: #fff }
 button { padding: 0 20px; border: 0; font-weight: 600; color: #fff;
   background: var(--navy); cursor: pointer }
-.filter { gap: 8px 24px }
+.filter { gap: 8px 16px }
+.filter [name=name] { width: 140px }
 .filter fieldset { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0;
   padding: 0; border: 0 }
 .filter legend { padding: 0; font-size: 14px; color: var(--dim) }
@@ -226,7 +229,16 @@ footer p { margin-top: 12px; max-width: 76ch }
 }
 `;
 
-// Pages ask for the style sheet by this too, so that a new page never gets an
-// old one that a browser has kept.
-export const VERSION = [...STYLE].reduce((h, c) =>
-    Math.imul(h, 31) + c.codePointAt(0)! >>> 0, 0).toString(36);
+// Its hash, by which the Content-Security-Policy allows it and no other. The
+// value is kept and not the promise, which a Worker's other requests may not
+// wait for.
+let hash = "";
+export async function styleHash(): Promise<string> {
+	if (hash === "") {
+		const digest = await crypto.subtle.digest("SHA-256",
+		    new TextEncoder().encode(STYLE));
+		hash = `sha256-${btoa(String.fromCharCode(
+		    ...new Uint8Array(digest)))}`;
+	}
+	return hash;
+}
