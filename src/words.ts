@@ -38,6 +38,9 @@ export const LICENCE = "https://creativecommons.org/licenses/by/4.0/";
 // The post-quantum algorithms, a term of RFC 9794. IANA's registry does not
 // say which they are.
 export const POST_QUANTUM = new Set([18, 19]);
+// PRIVATEDNS and PRIVATEOID (RFC 4034, appendix A.1.1), which could be of
+// either kind.
+export const PRIVATE_USE = new Set([253, 254]);
 
 const MONTHS = ["January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"];

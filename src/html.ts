@@ -30,7 +30,7 @@ import type { Stored } from "./site.ts";
 import { ROOT } from "./transfers.ts";
 import { allTlds, atTime, count, DRAFT, DRAFT_NAME, fromWhom, inWords, isCurrent,
     levels, LICENCE, many, METHOD, offerOf, offerWords, pairName, POST_QUANTUM,
-    proofPath, PROOFS, readTlds,
+    PRIVATE_USE, proofPath, PROOFS, readTlds,
     rough, RULES, SEEN, seenIn, share, SOURCE, SOURCES, tally, TERMS,
     why, zoneName, zonePath, zoneState, type Passage, type Tally } from "./words.ts";
 
@@ -131,7 +131,7 @@ const breakable = (v: Value): string =>
     esc(v.name).replace(/([a-z]\d+)(SHA\d)/i, "$1<wbr>$2");
 
 // Algorithms down, digest types across: every value that the draft would
-// accept, the post-quantum algorithms first.
+// accept, the post-quantum algorithms first and the private-use ones last.
 function grid(data: Data, cell: (a: Value, d: Value) => string): string {
 	const digests = data.registries.accepted("digests");
 	const algorithms = data.registries.accepted("algorithms");
@@ -150,7 +150,10 @@ function grid(data: Data, cell: (a: Value, d: Value) => string): string {
 ${group("Post-Quantum Algorithms",
     algorithms.filter((a) => POST_QUANTUM.has(a.value)))}
 ${group("Traditional Algorithms",
-    algorithms.filter((a) => !POST_QUANTUM.has(a.value)))}
+    algorithms.filter((a) => !POST_QUANTUM.has(a.value) &&
+	!PRIVATE_USE.has(a.value)))}
+${group("Private-Use Algorithms",
+    algorithms.filter((a) => PRIVATE_USE.has(a.value)))}
 </table>`;
 }
 

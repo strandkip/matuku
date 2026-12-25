@@ -32,7 +32,7 @@ import { rough, share } from "../src/words.ts";
 import { FILE, render } from "../tools/art.ts";
 import { database, iana, MemoryBucket, report } from "./helpers.ts";
 
-// Made-up registries: algorithms 5, 8, 13, 18 and 19 are to be accepted, and
+// Made-up registries: algorithms 5, 8, 13, 18, 19 and 253 are to be accepted, and
 // digest types 2 and 4.
 function registry(accept: Record<number, string>, denied: string): Registry {
 	const entry = (n: number): Entry => ({ from: n, to: n,
@@ -66,7 +66,8 @@ async function make(options: { empty?: boolean; unread?: boolean } = {}) {
 	await store.registry("algorithms", xml, parseRegistry("algorithms", xml),
 	    1);
 	await store.registry("algorithms", "new", registry({ 5: "Five",
-	    8: "Eight", 13: "Thirteen", 18: "Eighteen", 19: "Nineteen" },
+	    8: "Eight", 13: "Thirteen", 18: "Eighteen", 19: "Nineteen",
+	    253: "Private" },
 	    "must-not-validate"), 2);
 	await store.registry("digests", "new", registry({ 2: "Two", 4: "Four" },
 	    "must-not-delegate"), 2);
@@ -115,9 +116,8 @@ test("the front page has every value the draft accepts, however rare",
 	const heads = [...page.matchAll(
 	    /class="alg" href="\/ds\/algorithm\/(\d+)"/g)].map((m) => m[1]);
 	// The post-quantum ones first.
-	assert.deepEqual(heads, ["18", "19", "5", "8", "13"]);
-	assert.match(page, /colspan="3">Post-Quantum Algorithms</);
-	assert.match(page, /colspan="3">Traditional Algorithms</);
+	assert.deepEqual(heads, ["18", "19", "5", "8", "13", "253"]);
+	assert.match(page, /colspan="3">Post-Quantum Algorithms<[^]*algorithm\/19"[^]*colspan="3">Traditional Algorithms<[^]*algorithm\/13"[^]*colspan="3">Private-Use Algorithms<[^]*algorithm\/253"/);
 	const cells = (n: number) => [...rowOf(page,
 	    `class="alg" href="/ds/algorithm/${n}"`)
 	    .matchAll(/<td><(?:a|div)[^>]*>(.*?)<\/(?:a|div)><\/td>/gs)]
@@ -179,7 +179,7 @@ test("text and JSON say the same", async () => {
 	const front = await get("/ds.txt");
 	assert.match(front, /^13 +N<13> +2 +N<2> +2 +2026-12-26 +accept$/m);
 	assert.match(front, /^1 .* 1 +2026-12-27 +deny: algorithm 1 /m);
-	assert.match(front, /not observed anywhere:\n  algorithm 5 N<5>\n  algorithm 19 N<19>\n  digest type 4/);
+	assert.match(front, /not observed anywhere:\n  algorithm 5 N<5>\n  algorithm 19 N<19>\n  algorithm 253 N<253>\n  digest type 4/);
 	const json = JSON.parse(await get("/ds.json"));
 	assert.equal(json.tldsRead, 2);
 	assert.deepEqual(json.pairs.find((p: any) => p.algorithm === 1),
