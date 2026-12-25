@@ -41,7 +41,12 @@ test("the front page says what is coming, without JavaScript", async () => {
 });
 
 test("the gull is served, and is the one in art/", async () => {
-	assert.match(await ask("/").text(), /<img src="\/gull\.svg"/);
+	const page = ask("/");
+	assert.match(page.headers.get("Content-Security-Policy")!,
+	    /; img-src 'self';/);
+	const text = await page.text();
+	assert.match(text, /<img src="\/gull\.svg"/);
+	assert.match(text, /<link rel="icon" [^>]*href="\/gull\.svg"/);
 	const gull = ask("/gull.svg");
 	assert.equal(gull.status, 200);
 	assert.equal(gull.headers.get("Content-Type"), "image/svg+xml");
