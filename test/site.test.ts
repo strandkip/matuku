@@ -194,11 +194,11 @@ test("the table of TLDs is sorted by any heading, either way", async () => {
 	    some("aa", 40, "pair\t13\t2\t5\n") +
 	    some("zz", 30, "pair\t13\t1\t5\npair\t1\t2\t5\n")).reports);
 	const order = async (sort: string) =>
-	    (await listed(get, `/?sort=${sort}`)).tlds.join(" ");
+	    (await listed(get, `/?by=${sort}`)).tlds.join(" ");
 	const largest = "big aa zz com museum org";
 	for (const sort of ["domains", "", "nonsense", "a999", "-a999",
 	    "<b>"]) {
-		const { table, tlds } = await listed(get, `/?sort=${sort}`);
+		const { table, tlds } = await listed(get, `/?by=${sort}`);
 		assert.equal(tlds.join(" "), largest, sort);
 		assert.match(table, /id="by-domains" aria-sort="desc/, sort);
 	}
@@ -215,17 +215,17 @@ test("the table of TLDs is sorted by any heading, either way", async () => {
 	const { table } = await listed(get, "/");
 	assert.match(rowOf(table, ">big<"), /<td class="n">1,234,567</);
 	// The heading that it is sorted by turns it round; the others do not.
-	assert.match(table, /id="by-domains" aria-sort="descending"><a href="\/\?sort=-domains#by-domains"/);
-	assert.match(table, /id="by-tld"><a href="\/\?sort=tld#by-tld"/);
-	const names = (await listed(get, "/?sort=tld")).table;
-	assert.match(names, /id="by-tld" aria-sort="ascending"><a href="\/\?sort=-tld#by-tld"/);
-	assert.match(names, /id="by-domains"><a href="\/#by-domains"/);
-	assert.match((await listed(get, "/?sort=-a13")).table,
-	    /id="by-a13" aria-sort="ascending"[^>]*><a href="\/\?sort=a13#by-a13"/);
+	assert.match(table, /id="by-domains" aria-sort="descending"><a href="\/\?by=-domains#by-domains"/);
+	assert.match(table, /id="by-tld"><a href="\/\?by=tld#by-tld"/);
+	const names = (await listed(get, "/?by=tld")).table;
+	assert.match(names, /id="by-tld" aria-sort="ascending"><a href="\/\?by=-tld#by-tld"/);
+	assert.match(names, /id="by-domains"><a href="\/\?by=domains#by-domains"/);
+	assert.match((await listed(get, "/?by=-a13")).table,
+	    /id="by-a13" aria-sort="ascending"[^>]*><a href="\/\?by=a13#by-a13"/);
 
 	const old = await ask("/ds/tlds");
 	assert.deepEqual([old.status, old.headers.get("Location")],
-	    [301, "/?sort=tld#by-tld"]);
+	    [301, "/?by=tld#by-tld"]);
 });
 
 test("a TLD has a row and a page even if we have no zone data", async () => {
@@ -234,7 +234,7 @@ test("a TLD has a row and a page even if we have no zone data", async () => {
 	await store.everyTld("2026-12-27", manyTlds("com", "nl", "org"));
 	assert.equal((await ask("/ds/tld/gone")).status, 404);
 	// Those, and MUSEUM, which was offered once.
-	const { table, tlds } = await listed(get, "/?sort=tld&page=1");
+	const { table, tlds } = await listed(get, "/?by=tld&page=1");
 	assert.match(table, / of 1,004<\/p>/);
 	assert.deepEqual(tlds.slice(0, 4), ["com", "museum", "nl", "org"]);
 	assert.match(rowOf(table, ">nl<"),
@@ -268,19 +268,19 @@ test("the table of TLDs comes a page at a time", async () => {
 	for (const [page, words] of [[1, "1 to 25"], [2, "26 to 50"],
 	    [3, "51 to 60"]] as const) {
 		const { table, tlds } = await listed(get,
-		    `/?sort=tld&page=${page}`);
+		    `/?by=tld&page=${page}`);
 		assert.match(table, new RegExp(`<p>${words} of 60</p>`));
 		all.push(...tlds as string[]);
 	}
 	assert.deepEqual(all, ["com", "museum", ...more, "org"]);
 	const first = (await listed(get, "/")).table;
 	assert.match(first, /<span>First<\/span><span>Previous<\/span>/);
-	assert.match(first, /href="\/\?page=2#by-domains" rel="next">Next<\/a><a href="\/\?page=3#by-domains">Last</);
-	const last = (await listed(get, "/?sort=-tld&page=3")).table;
-	assert.match(last, /href="\/\?sort=-tld#by-tld">First<\/a><a href="\/\?sort=-tld&amp;page=2#by-tld" rel="prev">Previous</);
+	assert.match(first, /href="\/\?by=domains&amp;page=2#by-domains" rel="next">Next<\/a><a href="\/\?by=domains&amp;page=3#by-domains">Last</);
+	const last = (await listed(get, "/?by=-tld&page=3")).table;
+	assert.match(last, /href="\/\?by=-tld#by-tld">First<\/a><a href="\/\?by=-tld&amp;page=2#by-tld" rel="prev">Previous</);
 	assert.match(last, /<span>Next<\/span><span>Last<\/span>/);
 	// Another heading begins again at the first page.
-	assert.match(last, /href="\/\?sort=a13#by-a13"/);
+	assert.match(last, /href="\/\?by=a13#by-a13"/);
 	for (const page of ["0", "-1", "x", "1e1"])
 		assert.match((await listed(get, `/?page=${page}`)).table, /<p>1 to 25 /);
 	assert.match((await listed(get, "/?page=99999")).table, /<p>51 to 60 /);
@@ -394,7 +394,7 @@ test("zones we transfer have pages, and the root zone is not a TLD",
 	assert.equal(front.tldsInRootZone, 1435);
 	assert.equal(front.tlds.some((t: any) => t.tld === "."), false);
 	assert.equal(front.pairs.find((p: any) => p.algorithm === 13).tlds, 3);
-	for (const path of ["/", "/?sort=tld&page=9"])
+	for (const path of ["/", "/?by=tld&page=9"])
 		assert.match(rowOf(await get(path), "Root zone"),
 		    /href="\/ds\/root"[^]*<i>seen<\/i>/);
 	assert.match(await get("/ds/tlds.txt"), /^\. +2026-12-27 /m);
@@ -438,7 +438,7 @@ test("before there is anything to show", async () => {
 test("words that are not ours are escaped, and there is no JavaScript",
     async () => {
 	const { get, ask } = await make();
-	for (const path of ["/", "/?sort=-d2", "/ds/tld/com", "/ds/algorithm/13",
+	for (const path of ["/", "/?by=-d2", "/ds/tld/com", "/ds/algorithm/13",
 	    "/ds/digest/2", "/method", "/ds/tld/nl", "/nowhere"]) {
 		const page = await ask(path);
 		assert.match(page.headers.get("Content-Security-Policy")!,
@@ -541,7 +541,7 @@ test("a page is loaded again when it should have something new", async () => {
 	assert.equal(await fresh("/ds/tld/org", "07:18:00"), minutes(41));
 	assert.equal(await fresh("/ds/tld/org", "08:18:00"), soonest);
 	await read("com", 28, 27);
-	for (const path of ["/", "/?sort=tld", "/ds/algorithm/13", "/ds/tld/org"])
+	for (const path of ["/", "/?by=tld", "/ds/algorithm/13", "/ds/tld/org"])
 		assert.equal(await fresh(path, "07:47:00"), minutes(12), path);
 
 	// Nothing more until the next day.
@@ -586,8 +586,8 @@ test("a page kept in the cache is the one asked for", async () => {
 		await Promise.all(waiting);
 		return response;
 	};
-	const paths = ["/", "/?sort=tld", "/?sort=-tld", "/?sort=a8",
-	    "/?sort=-domains", "/?page=2", "/ds/tld/com", "/ds.json"];
+	const paths = ["/", "/?by=tld", "/?by=-tld", "/?by=a8",
+	    "/?by=-domains", "/?page=2", "/ds/tld/com", "/ds.json"];
 	const first = [];
 	for (const path of paths)
 		first.push(await (await ask(path)).text());
@@ -602,8 +602,8 @@ test("a page kept in the cache is the one asked for", async () => {
 		assert.match(again.headers.get("Content-Type")!, /html|json/);
 	}
 	// Nonsense in the query makes no page of its own.
-	for (const path of ["/?x=1", "/?sort=<b>", "/?page=0&sort=domains",
-	    "/?sort=tld&x=1", "/ds/tld/com?sort=tld"])
+	for (const path of ["/?x=1", "/?by=<b>", "/?page=0&by=domains",
+	    "/?by=tld&x=1", "/ds/tld/com?by=tld"])
 		await ask(path);
 	assert.equal(cache.kept.size, paths.length);
 	// Nor is anything kept that is not a page.
@@ -611,4 +611,31 @@ test("a page kept in the cache is the one asked for", async () => {
 	    "/style.css"])
 		await ask(path);
 	assert.equal(cache.kept.size, paths.length);
+
+	// Press every heading of the table three times, as a reader would.
+	const press = async (path: string, id: string) => {
+		const page = await (await ask(path)).text();
+		const m = new RegExp(`id="by-${id}"[^>]*><a href="([^"#]*)#`)
+		    .exec(page);
+		return m![1]!.replace("&amp;", "&");
+	};
+	const front = await (await ask("/")).text();
+	const ids = [...front.matchAll(/<th scope="col" id="by-(\w+)"/g)]
+	    .map((m) => m[1]!);
+	assert.ok(ids.length > 8);
+	for (const id of ids) {
+		let path = "/";
+		const ways = [];
+		for (let i = 0; i < 3; i++) {
+			path = await press(path, id);
+			const page = await (await ask(path)).text();
+			const on = [...page.matchAll(
+			    /id="by-(\w+)" aria-sort="(\w+)"/g)];
+			assert.deepEqual(on.map((m) => m[1]), [id], path);
+			ways.push(on[0]![2]);
+		}
+		const [a, b] = id === "tld" || id === "domains" ?
+		    ["ascending", "descending"] : ["descending", "ascending"];
+		assert.deepEqual(ways, [a, b, a], id);
+	}
 });

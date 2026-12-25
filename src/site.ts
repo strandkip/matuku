@@ -154,7 +154,7 @@ async function get(url: URL, site: Site, now: number): Promise<Response> {
 	}
 	// Its page was once here. The front page's table took its place.
 	if (url.pathname === "/ds/tlds")
-		return go("/?sort=tld#by-tld");
+		return go("/?by=tld#by-tld");
 	if (url.pathname === "/ds/tlds.txt") {
 		const data = await load(site.DB, now);
 		if (data === null)

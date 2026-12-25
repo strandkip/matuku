@@ -40,7 +40,7 @@ export function keyOf(url: URL): string {
 	const key = new URL(url.pathname, url.origin);
 	if (url.pathname === "/") {
 		const view = viewOf(url.searchParams);
-		key.searchParams.set("sort",
+		key.searchParams.set("by",
 		    (view.other ? "-" : "") + view.sort);
 		key.searchParams.set("page", String(view.page));
 	}
