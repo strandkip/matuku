@@ -376,7 +376,8 @@ function dots(data: Data, asked: View): string {
 	}).join("\n");
 	if (sorted.length === 0)
 		return `${filter(view)}
-<p>There is no such TLD.</p>`;
+<p>There is no such TLD.${view.name.includes("xn--") ? ` A name in its own
+script has to be the whole name.` : ""}</p>`;
 	return `${filter(view)}
 <div class="wide"><table class="lines dots">
 <colgroup><col><col>${columns.map(([, c]) => c === "" ? "<col>" :
@@ -477,8 +478,9 @@ ${quantum}
 </section>
 <section id="tlds">
 <h2>TLD by TLD</h2>
-<p class="sub">Every TLD, whether we have its zone or not. Follow a heading
-to sort them all by it, and again to turn them round. The whole list is also <a
+<p class="sub">${filtered(view) ? "Only some of the TLDs, as chosen here." :
+	    "Every TLD, whether we have its zone or not."} Follow a heading
+to sort them by it, and again to turn them round. The list of every TLD is also <a
 href="/ds/tlds.txt">in one piece, as text</a>.</p>
 ${dots(data, view)}
 </section>

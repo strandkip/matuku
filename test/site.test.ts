@@ -345,6 +345,12 @@ test("the table can be cut down to some of the TLDs", async () => {
 	assert.match(plain, /value="cc" checked>[^]*value="g" checked>[^]*name="zone" value="1">[^]*name="says" value="1">/);
 	assert.doesNotMatch(plain, /Show all/);
 
+	assert.match(plain, /Every TLD, whether/);
+	assert.match(page, /Only some of the TLDs/);
+	// Part of a name in its own script is no part of its A-label.
+	assert.match(await get("/?name=%D1%84"),
+	    /There is no such TLD\. A name in its own\nscript has to be the whole/);
+
 	const none = await get("/?name=%22%3E%3Cb%3E%20%3F%C3%A9");
 	assert.match(none, /There is no such TLD/);
 	assert.doesNotMatch(none, /"><b>/);
