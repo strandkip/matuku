@@ -212,6 +212,6 @@ export const PROOFS: Passage = ["What a proof is",
 export const TERMS: Passage = ["Terms",
     "Visualisations, analysis and totals are under CC BY 4.0: credit " +
     "tldparams.org. The proofs are not, since they name domains: they may " +
-    "not be used for marketing, or to solicit anyone."];
+    "not be used for marketing or solicitation."];
 
 export const METHOD: Passage[] = [SEEN, RULES, SOURCES, PROOFS, TERMS];

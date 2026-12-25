@@ -85,7 +85,7 @@ reserved; see [LICENCE.artwork](LICENCE.artwork).
 What the site publishes is not covered by it either. Its visualisations,
 analysis and totals are under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its proofs name
-domains, and may not be used for marketing or to solicit anyone.
+domains, and may not be used for marketing or solicitation.
 
 This repository follows the
 [Strandkip conventions](https://github.com/strandkip/conventions),
