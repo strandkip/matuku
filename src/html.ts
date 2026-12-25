@@ -370,8 +370,12 @@ function dots(data: Data, asked: View): string {
 		    (has.length === 0 ? ["none"] : has)
 			.some((h) => view.info.includes(h));
 	};
-	const wanted = data.tlds.filter((t) => chosen(t) &&
-	    t.tld.includes(view.name));
+	// The root zone is sorted with the rest, though it is no TLD. It has no
+	// name to look for.
+	const root = view.name === "" && data.root !== null &&
+	    chosen(data.root.zone) ? [data.root.zone] : [];
+	const wanted = [...root, ...data.tlds.filter((t) => chosen(t) &&
+	    t.tld.includes(view.name))];
 	const sorted = wanted.sort((a, b) => blank(a) - blank(b) ||
 	    way * (view.sort === "tld" ? name(a, b) : number(b) - number(a)) ||
 	    size(b) - size(a) || name(a, b));
@@ -382,10 +386,7 @@ function dots(data: Data, asked: View): string {
 	    to < 1 || to > pages || to === at ? `<span>${word}</span>` :
 	    `<a href="${viewPath({ ...view, page: to })}"${rel}>${word}</a>`;
 
-	// The root zone is no TLD: it stays on top, uncounted, and has no name.
-	const root = data.root === null || view.name !== "" ||
-	    !chosen(data.root.zone) ? [] : [data.root.zone];
-	const rows = [...root, ...shown].map((t) => {
+	const rows = shown.map((t) => {
 		const set = seen.get(t.tld);
 		const empty = t.lastRead === null && set === undefined;
 		return `<tr><th scope="row">${tldLink(t.tld)}</th><td class="n">${
@@ -394,7 +395,7 @@ function dots(data: Data, asked: View): string {
 			said.get(t.tld)?.get(v.which + v.value), empty)}`).join("")
 		    }<td>${empty ? "" : denied.get(t.tld) ?? 0}</tr>`;
 	}).join("\n");
-	if (sorted.length + root.length === 0)
+	if (sorted.length === 0)
 		return `${filter(view)}
 <p>Nothing matched the filter.${view.name.includes("xn--") ? ` A name in its own
 script has to be the whole name.` : ""}</p>`;
@@ -407,11 +408,10 @@ script has to be the whole name.` : ""}</p>`;
 ${rows}
 </tbody></table></div>
 <nav aria-label="Pages of TLDs">${turn(1, "First")}${turn(at - 1, "Previous",
-	    ` rel="prev"`)}<p>${sorted.length === 0 ? "No TLDs" :
-	    `${count((at - 1) * PER_PAGE + 1)} to ${
+	    ` rel="prev"`)}<p>${count((at - 1) * PER_PAGE + 1)} to ${
 	    count((at - 1) * PER_PAGE + shown.length)} of ${
-	    many(sorted.length, "TLD")}`}</p>${turn(at + 1, "Next", ` rel="next"`)}${
-	    turn(pages, "Last")}</nav>
+	    many(sorted.length, root.length === 0 ? "TLD" : "zone")}</p>${
+	    turn(at + 1, "Next", ` rel="next"`)}${turn(pages, "Last")}</nav>
 <p class="key" aria-hidden="true"><span><i></i>Seen</span>
 <span><u></u>The registry says so</span>
 <span><u><i></i></u>Both</span>

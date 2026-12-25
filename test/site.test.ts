@@ -354,8 +354,9 @@ test("the table can be cut down to some of the TLDs", async () => {
 	for (const none of ["type=", "info=", "type=&info=", "info=&name=nl"])
 		assert.match(await get(`/?${none}`),
 		    /<p>Nothing matched the filter\.<\/p>/);
-	assert.match(await get("/?type=special&info=zone"), /<p>No TLDs<\/p>/);
-	assert.match(await get("/?type=special"), /<p>1 to 1 of 1 TLD<\/p>/);
+	assert.match(await get("/?type=special&info=zone"), /<p>1 to 1 of 1 zone<\/p>/);
+	assert.match(await get("/?type=special"), /<p>1 to 2 of 2 zones<\/p>/);
+	assert.match(await get("/?name=arpa"), /<p>1 to 1 of 1 TLD<\/p>/);
 
 	// The choice and the order each keep the other, page by page.
 	const boxes = (html: string) => [...html.matchAll(
@@ -566,9 +567,21 @@ test("zones we transfer have pages, and the root zone is not a TLD",
 	assert.equal(front.tldsInRootZone, 1435);
 	assert.equal(front.tlds.some((t: any) => t.tld === "."), false);
 	assert.equal(front.pairs.find((p: any) => p.algorithm === 13).tlds, 3);
-	for (const path of ["/", "/?by=tld&page=9"])
-		assert.match(rowOf(await get(path), "Root zone"),
-		    /href="\/ds\/root"[^]*<i>seen<\/i>/);
+	// It is sorted with the others all the same, by whatever they are.
+	const rows = (html: string) => [...html.matchAll(
+	    /<th scope="row"><a href="\/ds\/(?:root|tld\/[^"]+)">([^<]+)</g)]
+	    .map((m) => m[1]);
+	for (const [query, first] of [["", "Root zone"], ["by=-domains", "com"],
+	    ["by=tld", "Root zone"]]) {
+		const page = await get(`/?${query}`);
+		assert.equal(rows(page)[0], first, query);
+		assert.match(page, / of 1,437 zones<\/p>/);
+	}
+	assert.match(rowOf(await get("/"), "Root zone"),
+	    /href="\/ds\/root"[^]*<i>seen<\/i>/);
+	assert.equal(rows(await get("/?by=-domains")).indexOf("Root zone"), 3);
+	assert.equal(rowOf(await get("/?by=tld&page=9"), "Root zone"), "");
+	assert.equal(rows(await get("/?by=-tld&page=99")).at(-1), "Root zone");
 	assert.match(await get("/ds/tlds.txt"), /^\. +2026-12-27 /m);
 
 	await store.proofs([{ ...proof(Date.parse("2026-12-27T08:00:00Z")),
