@@ -28,7 +28,7 @@ import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
 import { ROOT } from "./transfers.ts";
-import { atTime, count, DRAFT, DRAFT_NAME, fromWhom, inWords, isCurrent,
+import { allTlds, atTime, count, DRAFT, DRAFT_NAME, fromWhom, inWords, isCurrent,
     levels, LICENCE, many, METHOD, offerOf, offerWords, pairName, POST_QUANTUM,
     proofPath, PROOFS, readTlds,
     rough, RULES, SEEN, seenIn, share, SOURCE, SOURCES, tally, TERMS,
@@ -240,7 +240,9 @@ ${list.map((p) => `<tr><th scope="row">${esc(pairName(
 const MOST_NAMED = 8;
 
 export function front(data: Data): string {
-	const of = readTlds(data);
+	const read = readTlds(data);
+	const there = allTlds(data);
+	const of = there ?? read;
 	const all = tally(data.sightings);
 	const cell = (a: Value, d: Value) => {
 		const t = all.get(`${a.value}-${d.value}`);
@@ -270,12 +272,15 @@ export function front(data: Data): string {
 	    t.lastRead : m, null);
 
 	return page({ title: "tldparams: DS parameters across the TLDs",
-	    path: "/ds", front: true, fresh: data.fresh, body: of === 0 ?
+	    path: "/ds", front: true, fresh: data.fresh, body: read === 0 ?
 	    `<section><p>No zone has been read yet. The first are read at about
 07:17 UTC each day.</p></section>` : `<section>
 <h2>Across the TLDs</h2>
-<p class="sub">The share of the ${many(of, "TLD")} whose zones we have read in
-which each algorithm and digest type is seen together. Darker is more. Every
+<p class="sub">${there === null ? `The share of the ${many(read, "TLD")} whose
+zones we have read in which each algorithm and digest type is seen together.` :
+	    `The share of all ${many(there, "TLD")} in which we have seen each
+algorithm and digest type together. We have read the zones of ${count(read)} of
+them, so the true share may be higher.`} Darker is more. Every
 value that <a href="${DRAFT}">the draft</a> would have registries accept is
 here, however rare. Last read on ${inWords(last!)}.</p>
 ${grid(data, cell)}
@@ -386,12 +391,15 @@ export function oneValue(data: Data, v: Value): string {
 			rows.set(s.tld, new Map());
 		rows.get(s.tld)!.set(theirs(s), s);
 	}
-	const of = readTlds(data);
+	const read = readTlds(data);
+	const there = allTlds(data);
 	const what = isAlgorithm ? "Algorithm" : "Digest type";
 	return page({ title: `${what} ${v.value}, ${v.name}, on tldparams`,
 	    path: valuePath(v), fresh: data.fresh, body: `<div class="title"><h1 class="small">${what
 	    } ${v.value}, ${esc(v.name)}</h1>
-<p>Seen in ${count(rows.size)} of the ${many(of, "TLD")} read. ${
+<p>Seen in ${count(rows.size)} of ${there === null ?
+	    `the ${many(read, "TLD")} read` : `the ${many(there, "TLD")}, of which we
+have read ${count(read)}`}. ${
 	    v.deny.length === 0 ? "The draft would have registries accept it." :
 	    `The draft would have registries deny it: ${esc(why([v]))}.`
 	    }</p></div>

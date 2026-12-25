@@ -245,7 +245,9 @@ test("a proof from a referral shows the DS, and not the rest", async () => {
 test("zones we transfer have pages, and the root zone is not a TLD",
     async () => {
 	const { get, ask, store } = await make();
-	const axfr = (zone: string) => report(zone, { kdig: "0" })
+	const before = await get("/");
+	const axfr = (zone: string) => report(zone, { kdig: "0",
+	    ...(zone === "." ? { delegations: "1435" } : {}) })
 	    .replace(/(curl|gzip)\t0\n/g, "");
 	await store.readings("2026-12-27", parseResults(axfr(".") +
 	    axfr("se")).reports);
@@ -261,9 +263,19 @@ test("zones we transfer have pages, and the root zone is not a TLD",
 	assert.match(root, /<h1>The root zone<\/h1>/);
 	assert.match(root, /which <a [^>]+>ICANN<\/a> offers\./);
 	assert.equal((await ask("/ds/tld/root")).status, 404);
+	// Shares are of the TLDs that the root zone has.
+	assert.match(before, /The share of the 2 TLDs whose\s+zones we have read/);
+	const all = await get("/");
+	assert.match(all, /The share of all 1,435 TLDs in which we have seen[^]*read the zones of 3 of\s+them/);
+	assert.match(rowOf(all, `class="alg" href="/ds/algorithm/13"`),
+	    />3 TLDs<\/a>/);
+	assert.match(await get("/ds/algorithm/13"),
+	    /Seen in 3 of the 1,435 TLDs, of which we\s+have read 3\./);
+	assert.match(await get("/ds.txt"), /The 3 TLDs whose zones we have read, of\s1,435,/);
 	// COM, MUSEUM and SE have been read, and the root zone is no TLD.
 	const front = JSON.parse(await get("/ds.json"));
 	assert.equal(front.tldsRead, 3);
+	assert.equal(front.tldsInRootZone, 1435);
 	assert.equal(front.tlds.some((t: any) => t.tld === "."), false);
 	assert.equal(front.pairs.find((p: any) => p.algorithm === 13).tlds, 3);
 	for (const path of ["/", "/ds/tlds"])

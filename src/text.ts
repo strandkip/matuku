@@ -26,7 +26,7 @@
 import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
-import { atTime, count, DRAFT, fromWhom, inWords, kindOf, levels, LICENCE,
+import { allTlds, atTime, count, DRAFT, fromWhom, inWords, kindOf, levels, LICENCE,
     many, METHOD, offerOf, offerWords, pairName, proofPath, readTlds, SITE,
     tally, why, zoneName, zonePath, zoneState } from "./words.ts";
 
@@ -64,10 +64,12 @@ const names = (data: Data, p: Pair): string[] => [String(p.algorithm),
 const TERMS_LINE = `CC BY 4.0, ${LICENCE}\n`;
 
 export function front(data: Data): string {
+	const there = allTlds(data);
 	const pairs = [...tally(data.sightings).values()].sort((a, b) =>
 	    a.algorithm - b.algorithm || a.digestType - b.digestType);
 	return `DS parameters across the TLDs\n${SITE}/\n\n` + wrap(
-	    `The ${many(readTlds(data), "TLD")} whose zones we have read, and in ` +
+	    `The ${many(readTlds(data), "TLD")} whose zones we have read` +
+	    `${there === null ? "" : `, of ${count(there)}`}, and in ` +
 	    "how many of them each pair of algorithm and digest type is seen; " +
 	    "and whether the draft would have registries accept it. Method: " +
 	    `${SITE}/method.txt`) + "\n" + table([["ALG", "NAME", "DIGEST",
@@ -170,7 +172,8 @@ export function frontJson(data: Data): unknown {
 		return [...values].sort((a, b) => a - b)
 		    .map((v) => valueJson(registries.value(which, v)));
 	};
-	return { ...about, asked: data.asked, tldsRead: readTlds(data),
+	return { ...about, asked: data.asked, tldsInRootZone: allTlds(data),
+	    tldsRead: readTlds(data),
 	    iana: { algorithms: registries.algorithms.updated,
 		digestTypes: registries.digests.updated },
 	    algorithms: seen("algorithms"), digestTypes: seen("digests"),

@@ -188,6 +188,11 @@ export function seenIn(sightings: Sighting[], v: Value): [string, string][] {
 export const readTlds = (data: Data): number =>
     data.tlds.filter((t) => t.lastRead !== null).length;
 
+// How many TLDs there are, which is how many delegations the root zone had when
+// we last read it. Null if we never have.
+export const allTlds = (data: Data): number | null =>
+    data.root?.zone.delegations ?? null;
+
 // Where an answer came from.
 export const fromWhom = (server: string): string => server === RESOLVER ?
     `The public resolver ${server}` : `The TLD's own server at ${server}`;

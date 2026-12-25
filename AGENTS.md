@@ -132,6 +132,8 @@ than the evidence shows.
   each TLD, so that a page need not read every day there has been.
 - No JavaScript in any page. Only proofs name a domain: they carry the
   notice against marketing in place of CC BY 4.0, and are not indexed.
+- Shares are of all the TLDs, which is how many delegations the root zone
+  has, and not of those we have read (Joe, 25 December 2026).
 - Pages load themselves again (a meta refresh; Joe, 25 December 2026) when
   their next zone is likely to have been read, by the last week's
   average for each zone: `freshIn()` in `src/data.ts`.
