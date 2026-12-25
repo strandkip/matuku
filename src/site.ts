@@ -31,7 +31,7 @@ import { decodeMessage } from "./dns/wire.ts";
 import { typeName } from "./dns/constants.ts";
 import * as html from "./html.ts";
 import { proofObject } from "./store.ts";
-import { STYLE } from "./style.ts";
+import { STYLE, styleHash } from "./style.ts";
 import * as text from "./text.ts";
 import type { Statement } from "./statements.ts";
 import { ROOT } from "./transfers.ts";
@@ -54,10 +54,11 @@ export interface Stored {
 	records: string[];
 }
 
+const policy = (style: string): string => "default-src 'none'; " +
+    `img-src 'self'; style-src ${style}; base-uri 'none'; ` +
+    "form-action 'self'; frame-ancestors 'none'";
 const HEADERS = {
-	"Content-Security-Policy": "default-src 'none'; img-src 'self'; " +
-	    "style-src 'self'; base-uri 'none'; form-action 'self'; " +
-	    "frame-ancestors 'none'",
+	"Content-Security-Policy": policy("'none'"),
 	"Referrer-Policy": "no-referrer",
 	"X-Content-Type-Options": "nosniff",
 };
@@ -90,6 +91,9 @@ export async function answer(request: Request, site: Site,
 		    headers: { ...HEADERS, "Allow": "GET, HEAD",
 			"Content-Type": TYPES.txt } });
 	const response = await get(new URL(request.url), site, now);
+	if (response.headers.get("Content-Type") === TYPES.html)
+		response.headers.set("Content-Security-Policy",
+		    policy(`'${await styleHash()}'`));
 	return request.method === "HEAD" ?
 	    new Response(null, response) : response;
 }
@@ -120,6 +124,7 @@ async function get(url: URL, site: Site, now: number): Promise<Response> {
 	if (url.pathname === "/gull.svg")
 		return new Response(GULL, { headers: { ...HEADERS, ...day,
 		    "Content-Type": "image/svg+xml" } });
+	// For pages from before 25 December 2026, which browsers may have open.
 	if (url.pathname === "/style.css")
 		return new Response(STYLE, { headers: { ...HEADERS,
 		    "Cache-Control": "public, max-age=300",

@@ -20,6 +20,7 @@
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { answerKept, keyOf, type Kept } from "../src/cache.ts";
@@ -343,9 +344,9 @@ test("the table can be cut down to some of the TLDs", async () => {
 	// Nothing ticked is nothing shown.
 	assert.equal(await show("type="), "");
 	assert.equal(await show("info="), "");
-	for (const none of ["type=", "info=", "type=&info="])
+	for (const none of ["type=", "info=", "type=&info=", "info=&name=nl"])
 		assert.match(await get(`/?${none}`),
-		    /<p>No TLD is of the kinds ticked\.<\/p>/);
+		    /<p>Nothing matched the filter\.<\/p>/);
 	assert.match(await get("/?type=special&info=zone"), /<p>No TLDs<\/p>/);
 	assert.match(await get("/?type=special"), /<p>1 to 1 of 1 TLD<\/p>/);
 
@@ -371,10 +372,10 @@ test("the table can be cut down to some of the TLDs", async () => {
 	assert.match(page, /Only some of the TLDs/);
 	// Part of a name in its own script is no part of its A-label.
 	assert.match(await get("/?name=%D1%84"),
-	    /There is no such TLD\. A name in its own\nscript has to be the whole/);
+	    /Nothing matched the filter\. A name in its own\nscript has to be the whole/);
 
 	const none = await get("/?name=%22%3E%3Cb%3E%20%3F%C3%A9");
-	assert.match(none, /There is no such TLD/);
+	assert.match(none, /Nothing matched the filter/);
 	assert.doesNotMatch(none, /"><b>/);
 });
 
@@ -605,9 +606,14 @@ test("words that are not ours are escaped, and there is no JavaScript",
 	for (const path of ["/", "/?by=-d2", "/ds/tld/com", "/ds/algorithm/13",
 	    "/ds/digest/2", "/method", "/ds/tld/nl", "/nowhere"]) {
 		const page = await ask(path);
-		assert.match(page.headers.get("Content-Security-Policy")!,
-		    /^default-src 'none'/);
+		const policy = page.headers.get("Content-Security-Policy")!;
+		assert.match(policy, /^default-src 'none'/);
 		const text = await page.text();
+		// The style sheet comes with the page, and is allowed by its hash.
+		assert.doesNotMatch(text, /<link rel="stylesheet"| style="/);
+		const [, style] = /<style>([^]*?)<\/style>/.exec(text)!;
+		assert.ok(policy.includes(`style-src 'sha256-${createHash("sha256")
+		    .update(style!).digest("base64")}';`), path);
 		assert.doesNotMatch(text, /<script|N<\d|undefined|null|NaN/, path);
 	}
 	assert.match(await get("/"), /N&#60;13&#62;/);

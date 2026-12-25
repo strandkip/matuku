@@ -160,6 +160,10 @@ than the evidence shows.
 - The front page's table has every TLD, with zone data or without, sorted
   by any heading and 25 to a page (Joe, 25 December 2026). The headings
   are links and the Worker sorts, since there is no JavaScript.
+- The style sheet is inside each page, and the Content-Security-Policy allows
+  it by its hash. As `/style.css` it could come from the old Worker just after
+  a deploy, and Joe's phone then showed the new page unstyled (25 December
+  2026). `/style.css` remains for pages from before that, and can go in 2027.
 - In the table's filter a ticked box means "show me these", and all are
   ticked at first (Joe, 25 December 2026), so every TLD needs a box in each
   group: hence Special (arpa and the root zone, and IANA's test TLDs if they

@@ -28,7 +28,7 @@ import { key, typeOf, type Data, type Pair, type ProofRow, type Sighting,
     type Tld, type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
 import { stands, type Stand, type Statement } from "./statements.ts";
-import { VERSION } from "./style.ts";
+import { STYLE } from "./style.ts";
 import { ROOT } from "./transfers.ts";
 import { atTime, CONTACT, count, DRAFT, DRAFT_NAME, fromWhom, invitation,
     inWords, isCurrent, levels, LICENCE, many, METHOD, noData, offerOf,
@@ -85,7 +85,7 @@ ${p.fresh === undefined ? "" : `<meta http-equiv="refresh" content="${
 	    p.fresh}">
 `}<title>${esc(p.title)}</title>
 <link rel="icon" type="image/svg+xml" href="/gull.svg">
-<link rel="stylesheet" href="/style.css?${VERSION}">
+<style>${STYLE}</style>
 <link rel="alternate" type="text/plain" href="${p.path}.txt">
 </head>
 <body${p.front ? ` class="front"` : ""}>
@@ -392,8 +392,7 @@ function dots(data: Data, asked: View): string {
 	}).join("\n");
 	if (sorted.length + root.length === 0)
 		return `${filter(view)}
-<p>${view.name === "" ? "No TLD is of the kinds ticked." :
-	    "There is no such TLD."}${view.name.includes("xn--") ? ` A name in its own
+<p>Nothing matched the filter.${view.name.includes("xn--") ? ` A name in its own
 script has to be the whole name.` : ""}</p>`;
 	return `${filter(view)}
 <div class="wide"><table class="lines dots">
