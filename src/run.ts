@@ -35,7 +35,9 @@ import { authenticate, CzdsError, offered, USER_AGENT, type Fetch } from
     "./czds.ts";
 import { IanaError, parseRegistry, REGISTRIES, type Which } from "./iana.ts";
 import { dayOf, NO_OFFERS, update, type Offers } from "./offers.ts";
+import { proveAll } from "./proof.ts";
 import { parseResults, unread } from "./report.ts";
+import type { Transport } from "./dns/query.ts";
 import type { Store } from "./store.ts";
 
 const MINUTE = 60_000;
@@ -102,6 +104,7 @@ export interface World {
 	load(): Promise<State | undefined>;
 	save(state: State): Promise<void>;
 	store: Store;
+	dns: Transport;
 	// Call minute() after this many milliseconds, and not before.
 	wake(after: number): Promise<void>;
 	log(message: string, details?: Record<string, unknown>): void;
@@ -322,6 +325,13 @@ async function take(world: World, state: State, run: Run): Promise<boolean> {
 		else
 			world.log("could not read a zone",
 			    { zone: report.zone, why });
+	}
+	// The names to look up are not kept, so it is now or tomorrow. No
+	// proof is worth losing a total for.
+	try {
+		await proveAll(world.dns, world.store, reports, world.log);
+	} catch (e) {
+		world.log("could not prove anything", { why: String(e) });
 	}
 	if (results.done)
 		world.log("finished", { read: run.read,

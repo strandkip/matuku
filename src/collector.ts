@@ -28,6 +28,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { hour, minute, type State, type World } from "./run.ts";
+import { workersTransport } from "./dns/net.ts";
 import { CloudStore } from "./store.ts";
 
 export interface Env {
@@ -72,6 +73,7 @@ export class Collector extends DurableObject<Env> {
 			load: () => storage.get<State>("state"),
 			save: (state) => storage.put("state", state),
 			store: new CloudStore(this.env.DB, this.env.BUCKET),
+			dns: workersTransport,
 			wake: (after) => storage.setAlarm(Date.now() + after),
 			log: (message, details) =>
 			    console.log({ message, ...details }),

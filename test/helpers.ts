@@ -117,11 +117,16 @@ export class Fake {
 					this.works();
 					this.finished.push(day);
 				},
+				proven: async () => new Map(),
+				proofs: async () => {},
 				registry: async (which) => {
 					this.works();
 					this.registries.push(which);
 				},
 			},
+			// No report here has a name to look up; test/proof.test.ts
+			// has those.
+			dns: undefined as unknown as World["dns"],
 			wake: async (after) => {
 				this.alarm = this.time + after;
 			},

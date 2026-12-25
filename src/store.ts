@@ -27,6 +27,7 @@
 
 import type { Registry, Which } from "./iana.ts";
 import type { Offers } from "./offers.ts";
+import type { Proof } from "./proof.ts";
 import { unread, type Report } from "./report.ts";
 
 export interface Store {
@@ -38,7 +39,17 @@ export interface Store {
 	finish(day: string): Promise<void>;
 	registry(which: Which, xml: string, parsed: Registry, at: number):
 	    Promise<void>;
+	// The names that last proved each pair in these TLDs, by TLD and then
+	// by "algorithm/digest type".
+	proven(tlds: string[]): Promise<Map<string, Map<string, string>>>;
+	proofs(proofs: Proof[]): Promise<void>;
 }
+
+// What every proof carries, since it names a domain (decision 0003).
+export const NOTICE = "This names a domain found with the help of CZDS. " +
+    "It is published only as evidence of what a TLD's registry accepts. " +
+    "You may not use it for marketing, or to send mail, make calls or " +
+    "otherwise solicit anyone.";
 
 export class CloudStore implements Store {
 	db: D1Database;
@@ -155,4 +166,70 @@ export class CloudStore implements Store {
 		    .bind(which, hash, parsed.updated, at, object,
 			JSON.stringify(parsed)).run();
 	}
+
+	async proven(tlds: string[]):
+	    Promise<Map<string, Map<string, string>>> {
+		const { results } = await this.db.prepare(`
+			SELECT tld, algorithm, digest_type, last_name FROM proofs
+			WHERE tld IN (SELECT value FROM json_each(?))`)
+		    .bind(JSON.stringify(tlds)).all<{ tld: string;
+			algorithm: number; digest_type: number;
+			last_name: string }>();
+		const found = new Map<string, Map<string, string>>();
+		for (const r of results) {
+			if (!found.has(r.tld))
+				found.set(r.tld, new Map());
+			found.get(r.tld)!.set(`${r.algorithm}/${r.digest_type}`,
+			    r.last_name);
+		}
+		return found;
+	}
+
+	async proofs(proofs: Proof[]): Promise<void> {
+		if (proofs.length === 0)
+			return;
+		const before = (await this.proven([proofs[0]!.tld]))
+		    .get(proofs[0]!.tld);
+		for (const p of proofs) {
+			const pair = `${p.algorithm}/${p.digestType}`;
+			const body = JSON.stringify({ notice: NOTICE, tld: p.tld,
+			    algorithm: p.algorithm, digestType: p.digestType,
+			    name: p.name, verdict: p.verdict,
+			    answers: p.answers.map((a) => ({
+				question: a.question, server: a.server,
+				at: new Date(a.at).toISOString(),
+				response: base64(a.response) })) });
+			const at = `proofs/${p.tld}/${pair.replace("/", "-")}`;
+			const type = { httpMetadata:
+			    { contentType: "application/json" } };
+			if (!before?.has(pair))
+				await this.bucket.put(`${at}/first.json`, body,
+				    type);
+			await this.bucket.put(`${at}/latest.json`, body, type);
+		}
+		await this.db.prepare(`
+			INSERT INTO proofs (tld, algorithm, digest_type,
+			    first_at, first_name, first_server, first_verdict,
+			    last_at, last_name, last_server, last_verdict)
+			SELECT value ->> 'tld', value ->> 'algorithm',
+			    value ->> 'digestType', value ->> 'at',
+			    value ->> 'name', value ->> 'server',
+			    value ->> 'verdict', value ->> 'at',
+			    value ->> 'name', value ->> 'server',
+			    value ->> 'verdict'
+			FROM json_each(?) WHERE true
+			ON CONFLICT DO UPDATE SET last_at = excluded.last_at,
+			    last_name = excluded.last_name,
+			    last_server = excluded.last_server,
+			    last_verdict = excluded.last_verdict`)
+		    .bind(JSON.stringify(proofs.map((p) => ({ tld: p.tld,
+			algorithm: p.algorithm, digestType: p.digestType,
+			at: p.answers[0]!.at, name: p.name,
+			server: p.answers[0]!.server, verdict: p.verdict }))))
+		    .run();
+	}
+}
+
+function base64(b: Uint8Array): string {
+	return btoa(Array.from(b, (c) => String.fromCharCode(c)).join(""));
 }

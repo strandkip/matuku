@@ -61,7 +61,7 @@ is()
 count()
 {
   $AWK -v zone="$1" -f container/zone.awk >"$tmp/counted" || echo "awk failed"
-  grep -v '^pair' "$tmp/counted"
+  grep -v -e '^pair' -e '^names' "$tmp/counted"
   grep '^pair' "$tmp/counted" | sort
 }
 
@@ -163,7 +163,21 @@ is "$(value lines) $(value first_soa) $(value delegations)" '0 0 0' \
     'an empty file has nothing in it'
 
 is "$(count example <"$tmp/example" | grep -c 'example')" 0 \
-    'no name is printed'
+    'no name is printed but those to look up'
+is "$(grep '^names' "$tmp/counted" | sort | tr '\t' ' ')" \
+    'names 13 2 dup.example. two.example.
+names 13 4 one.example.
+names 8 2 dup.example.' 'each pair has names to look up'
+
+{
+  soa example.
+  for i in 1 2 3 4 5 6 7 8 9
+  do
+    record "$i.example." ds "1 8 2 $digest"
+  done
+} | count example >/dev/null
+is "$(grep '^names' "$tmp/counted" | wc -w | tr -d ' ')" 11 \
+    'and no more than eight'
 
 # collect, from start to finish.
 
@@ -235,7 +249,8 @@ is "$(grep -c abc.DEF-123 "$SERVE/args"; cat "$SERVE/leaked" 2>/dev/null)" 0 \
 is "$(ls "$MATUKU_OUT" | tr '\n' ' ')" \
     'done results ' \
     'nothing else is left behind'
-is "$(cat "$MATUKU_OUT"/* | grep -c 'example\.')" 0 'no name is written'
+is "$(cat "$MATUKU_OUT"/* | grep -v '^names' | grep -c 'example\.')" 0 \
+    'no name is written but those to look up'
 
 PATH=$top/tests/stubs:$PATH TOKEN='abc"
 url = "x' ZONES_0="example@0=$base/example.zone" \

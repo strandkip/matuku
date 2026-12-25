@@ -25,6 +25,9 @@ than the evidence shows.
   storage, clock and Container passed in.
 - `src/iana.ts`: IANA's registries, and what the draft would accept and
   deny by them. `src/xml.ts`, from whekau, reads the XML.
+- `src/proof.ts`: looking up a DS in the DNS, and validating it from the
+  root zone. `src/dns/`: korimako's DNS code, copied unchanged; fix
+  things there first. `test/dns/world.ts`: its fake DNS.
 - `src/store.ts`: D1 and R2. `migrations/`: D1's schema, applied by CI
   before each deploy.
 - `src/collector.ts`: the Durable Object that gives it the real ones,
@@ -43,9 +46,12 @@ than the evidence shows.
 - The site is tldparams.org, and matuku is the software. The maintainer
   may add other parameters of TLDs later (25 December 2026), so pages
   about DS records should leave room for them in their addresses.
-- Nothing from a zone is kept but totals, and no name from one is ever
-  printed, stored or logged (decision 0003). CZDS says where to look;
-  the DNS is the proof.
+- Nothing from a zone is kept but totals (decision 0003). CZDS says where
+  to look; the DNS is the proof. A few names for each pair pass from the
+  Container to `src/proof.ts` in memory. Only the one that proves the pair
+  is stored, and none is ever logged, not even in an error's message.
+- A proof is kept only if it validates here from IANA's trust anchors. An
+  algorithm that Workers cannot check gives the verdict "unsupported".
 - Every check-in begins with a new token and the full list of zones,
   before anything is downloaded (Joe, 25 December 2026). A zone that is
   not offered, one that could not be read, and one that was read and
