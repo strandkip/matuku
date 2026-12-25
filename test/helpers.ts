@@ -26,7 +26,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { AUTHENTICATE, LINKS } from "../src/czds.ts";
-import { REGISTRIES, type Which } from "../src/iana.ts";
+import { REGISTRIES, TLD_LIST, type Which } from "../src/iana.ts";
 import type { Offers } from "../src/offers.ts";
 import type { Report } from "../src/report.ts";
 import type { Transfer } from "../src/transfers.ts";
@@ -65,6 +65,13 @@ export function iana(which: Which): string {
 	    `</record></registry></registry>`;
 }
 
+// A list of TLDs like IANA's: these, and enough others to be believed.
+export const manyTlds = (...tlds: string[]): string[] => [...tlds,
+    ...Array.from({ length: 1000 }, (_, i) => `t${i}`)];
+export const tldList = (tlds: string[]): string =>
+    "# Version 2026122500, Last Updated Fri Dec 25 07:07:01 2026 UTC\n" +
+    tlds.map((t) => `${t.toUpperCase()}\n`).join("");
+
 export class Fake {
 	time = Date.parse("2026-12-26T07:17:00Z");
 	offered = ["com", "museum", "org"];
@@ -89,6 +96,7 @@ export class Fake {
 	readings: { day: string; report: Report }[] = [];
 	finished: string[] = [];
 	registries: Which[] = [];
+	lists: { day: string; tlds: string[] }[] = [];
 	// Whether the store is out of order.
 	broken = false;
 	// Requests to CZDS, and how many to IANA.
@@ -121,6 +129,10 @@ export class Fake {
 				finish: async (day) => {
 					this.works();
 					this.finished.push(day);
+				},
+				everyTld: async (day, tlds) => {
+					this.works();
+					this.lists.push({ day, tlds });
 				},
 				proven: async () => new Map(),
 				proofs: async () => {},
@@ -169,15 +181,17 @@ export class Fake {
 	async answer(url: string, init: RequestInit): Promise<Response> {
 		const which = (Object.keys(REGISTRIES) as Which[]).find(
 		    (w) => REGISTRIES[w].url === url);
-		if (which === undefined)
+		if (which === undefined && url !== TLD_LIST)
 			this.asked.push({ url, init });
-		else
+		else if (which !== undefined)
 			this.ianaAsked++;
 		const status = this.status[url] ?? 200;
 		if (status !== 200)
 			return new Response(null, { status });
 		if (which !== undefined)
 			return new Response(iana(which));
+		if (url === TLD_LIST)
+			return new Response(tldList(manyTlds("com", "nl")));
 		if (url === AUTHENTICATE)
 			return Response.json({ accessToken: TOKEN,
 			    message: "Authentication Successful" });

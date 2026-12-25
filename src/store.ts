@@ -40,6 +40,8 @@ export interface Store {
 	finish(day: string): Promise<void>;
 	registry(which: Which, xml: string, parsed: Registry, at: number):
 	    Promise<void>;
+	// Every TLD in the root zone on a day.
+	everyTld(day: string, tlds: string[]): Promise<void>;
 	// The names that last proved each pair in these TLDs, by TLD and then
 	// by "algorithm/digest type".
 	proven(tlds: string[]): Promise<Map<string, Map<string, string>>>;
@@ -199,6 +201,14 @@ export class CloudStore implements Store {
 			    parsed = excluded.parsed`)
 		    .bind(which, hash, parsed.updated, at, object,
 			JSON.stringify(parsed)).run();
+	}
+
+	async everyTld(day: string, tlds: string[]): Promise<void> {
+		await this.db.prepare(`
+			INSERT INTO root_tlds (tld, first, last)
+			SELECT value, ?1, ?1 FROM json_each(?2) WHERE true
+			ON CONFLICT DO UPDATE SET last = excluded.last`)
+		    .bind(day, JSON.stringify(tlds)).run();
 	}
 
 	async proven(tlds: string[]):

@@ -30,7 +30,7 @@ import { answer } from "../src/site.ts";
 import { CloudStore } from "../src/store.ts";
 import { rough, share } from "../src/words.ts";
 import { FILE, render } from "../tools/art.ts";
-import { database, iana, MemoryBucket, report } from "./helpers.ts";
+import { manyTlds, database, iana, MemoryBucket, report } from "./helpers.ts";
 
 // Made-up registries: algorithms 5, 8, 13, 18, 19 and 253 are to be accepted, and
 // digest types 2 and 4.
@@ -165,13 +165,120 @@ test("a TLD not offered, not read and unknown are three things", async () => {
 	assert.match(org, /has not been read yet\. On 27 December 2026 it could not be read\./);
 	assert.match(org, /aria-label="no zone data"/);
 	assert.doesNotMatch(org, /class="cell none"/);
-	assert.match(rowOf(await get("/ds/tlds"), ">org<"),
+	assert.match(rowOf(await get("/"), ">org<"),
 	    /aria-label="no zone data"/);
 	for (const form of ["", ".txt", ".json"]) {
 		const lost = await ask(`/ds/tld/nl${form}`);
 		assert.equal(lost.status, 404);
 		assert.match(await lost.text(), /CZDS has never offered us/);
 	}
+});
+
+// The TLDs in the front page's table, in order, and the rest of it.
+async function listed(get: (path: string) => Promise<string>, path: string) {
+	const page = await get(path);
+	const table = page.slice(page.indexOf("<table class=\"lines dots"),
+	    page.indexOf("</nav>"));
+	return { table, tlds: [...table.matchAll(/href="\/ds\/tld\/([^"]+)"/g)]
+	    .map((m) => m[1]) };
+}
+
+test("the table of TLDs is sorted by any heading, either way", async () => {
+	const { get, ask, store } = await make();
+	const some = (zone: string, delegations: number, pairs: string) =>
+	    report(zone, { delegations: String(delegations) })
+	    .replace(/(pair.*\n)+/, pairs);
+	await store.readings("2026-12-27", parseResults(
+	    some("big", 1234567, "pair\t8\t2\t5\n") +
+	    some("aa", 40, "pair\t13\t2\t5\n") +
+	    some("zz", 30, "pair\t13\t1\t5\npair\t1\t2\t5\n")).reports);
+	const order = async (sort: string) =>
+	    (await listed(get, `/?sort=${sort}`)).tlds.join(" ");
+	const largest = "big aa zz com museum org";
+	for (const sort of ["domains", "", "nonsense", "a999", "<b>"])
+		assert.equal(await order(sort), largest, sort);
+	assert.equal((await listed(get, "/")).tlds.join(" "), largest);
+	// ORG has never been read, and so is last whichever way it is.
+	assert.equal(await order("-domains"), "com museum zz aa big org");
+	assert.equal(await order("tld"), "aa big com museum zz org");
+	assert.equal(await order("-tld"), "zz museum com big aa org");
+	assert.equal(await order("a13"), "aa zz com museum big org");
+	assert.equal(await order("-a13"), "big aa zz com museum org");
+	assert.equal(await order("d2"), largest);
+	assert.equal(await order("denied"), "zz com big aa museum org");
+
+	const { table } = await listed(get, "/");
+	assert.match(rowOf(table, ">big<"), /<td class="n">1,234,567</);
+	// The heading that it is sorted by turns it round; the others do not.
+	assert.match(table, /id="by-domains" aria-sort="descending"><a href="\/\?sort=-domains#by-domains"/);
+	assert.match(table, /id="by-tld"><a href="\/\?sort=tld#by-tld"/);
+	const names = (await listed(get, "/?sort=tld")).table;
+	assert.match(names, /id="by-tld" aria-sort="ascending"><a href="\/\?sort=-tld#by-tld"/);
+	assert.match(names, /id="by-domains"><a href="\/#by-domains"/);
+	assert.match((await listed(get, "/?sort=-a13")).table,
+	    /id="by-a13" aria-sort="ascending"[^>]*><a href="\/\?sort=a13#by-a13"/);
+
+	const old = await ask("/ds/tlds");
+	assert.deepEqual([old.status, old.headers.get("Location")],
+	    [301, "/?sort=tld#by-tld"]);
+});
+
+test("a TLD has a row and a page even if we have no zone data", async () => {
+	const { get, ask, store } = await make();
+	await store.everyTld("2026-12-26", manyTlds("com", "gone", "nl", "org"));
+	await store.everyTld("2026-12-27", manyTlds("com", "nl", "org"));
+	assert.equal((await ask("/ds/tld/gone")).status, 404);
+	// Those, and MUSEUM, which was offered once.
+	const { table, tlds } = await listed(get, "/?sort=tld&page=1");
+	assert.match(table, / of 1,004<\/p>/);
+	assert.deepEqual(tlds.slice(0, 4), ["com", "museum", "nl", "org"]);
+	assert.match(rowOf(table, ">nl<"),
+	    /<td class="n"><td><span class="gap"[^]*no zone data/);
+	// The shares are of all that there are, whether read or not.
+	assert.match(await get("/"), /all 1,003 TLDs/);
+	const json = JSON.parse(await get("/ds.json"));
+	assert.deepEqual([json.tldsInRootZone, json.tldsRead], [1003, 2]);
+	assert.match(await get("/ds/tlds.txt"), /^nl +never +- +- +- +-$/m);
+
+	const nl = await get("/ds/tld/nl");
+	assert.match(nl, /We have no zone data for it: CZDS has never offered us its zone/);
+	assert.match(nl, /<h2>Do you run \.nl\?<\/h2>\n<p>If you run \.nl, please help/);
+	assert.match(nl, /href="mailto:[^"?]+\?subject=Zone%20data%20for%20\.nl">/);
+	assert.match(await get("/ds/tld/nl.txt"), /^If you run \.nl, please help/m);
+	assert.equal(JSON.parse(await get("/ds/tld/nl.json")).lastRead, null);
+	// ORG is offered, and COM is read.
+	for (const tld of ["org", "com", "museum"])
+		assert.doesNotMatch(await get(`/ds/tld/${tld}`), /Do you run/);
+	assert.doesNotMatch(await get("/ds/tld/com.txt"), /If you run/);
+});
+
+test("the table of TLDs comes a page at a time", async () => {
+	const { get, store } = await make();
+	const more = Array.from({ length: 57 }, (_, i) =>
+	    `t${String(i).padStart(2, "0")}`);
+	await store.readings("2026-12-27", parseResults(more.map((z) =>
+	    report(z)).join("")).reports);
+	// Those 57, COM, MUSEUM and ORG.
+	const all: string[] = [];
+	for (const [page, words] of [[1, "1 to 25"], [2, "26 to 50"],
+	    [3, "51 to 60"]] as const) {
+		const { table, tlds } = await listed(get,
+		    `/?sort=tld&page=${page}`);
+		assert.match(table, new RegExp(`<p>${words} of 60</p>`));
+		all.push(...tlds as string[]);
+	}
+	assert.deepEqual(all, ["com", "museum", ...more, "org"]);
+	const first = (await listed(get, "/")).table;
+	assert.match(first, /<span>First<\/span><span>Previous<\/span>/);
+	assert.match(first, /href="\/\?page=2#by-domains" rel="next">Next<\/a><a href="\/\?page=3#by-domains">Last</);
+	const last = (await listed(get, "/?sort=-tld&page=3")).table;
+	assert.match(last, /href="\/\?sort=-tld#by-tld">First<\/a><a href="\/\?sort=-tld&amp;page=2#by-tld" rel="prev">Previous</);
+	assert.match(last, /<span>Next<\/span><span>Last<\/span>/);
+	// Another heading begins again at the first page.
+	assert.match(last, /href="\/\?sort=a13#by-a13"/);
+	for (const page of ["0", "-1", "x", "1e1"])
+		assert.match((await listed(get, `/?page=${page}`)).table, /<p>1 to 25 /);
+	assert.match((await listed(get, "/?page=99999")).table, /<p>51 to 60 /);
 });
 
 test("text and JSON say the same", async () => {
@@ -228,7 +335,7 @@ test("a proof names its domain, with the notice and no licence", async () => {
 	    "one.com");
 	// No other page names it.
 	for (const path of ["/", "/ds.txt", "/ds.json", "/ds/tld/com",
-	    "/ds/tld/com.txt", "/ds/tld/com.json", "/ds/tlds", "/ds/algorithm/13"])
+	    "/ds/tld/com.txt", "/ds/tld/com.json", "/ds/tlds.txt", "/ds/algorithm/13"])
 		assert.doesNotMatch(await get(path), /one\.com/);
 	assert.match(await get("/ds/tld/com"), /href="\/ds\/proof\/com\/13-2"[^>]*>Seen/);
 	for (const path of ["8-2", "13-2.json", "999-2", "013-2", "8-2/first.json"])
@@ -266,6 +373,8 @@ test("zones we transfer have pages, and the root zone is not a TLD",
 	assert.match(root, /which <a [^>]+>ICANN<\/a> offers\./);
 	assert.equal((await ask("/ds/tld/root")).status, 404);
 	// Shares are of the TLDs that the root zone has.
+	await store.everyTld("2026-12-27", manyTlds("com", "museum", "se",
+	    ...Array.from({ length: 432 }, (_, i) => `u${i}`)));
 	assert.match(before, /The share of the 2 TLDs whose\s+zones we have read/);
 	const all = await get("/");
 	assert.match(all, /The share of all 1,435 TLDs in which we have seen[^]*read the zones of 3 of\s+them/);
@@ -280,7 +389,7 @@ test("zones we transfer have pages, and the root zone is not a TLD",
 	assert.equal(front.tldsInRootZone, 1435);
 	assert.equal(front.tlds.some((t: any) => t.tld === "."), false);
 	assert.equal(front.pairs.find((p: any) => p.algorithm === 13).tlds, 3);
-	for (const path of ["/", "/ds/tlds"])
+	for (const path of ["/", "/?sort=tld&page=9"])
 		assert.match(rowOf(await get(path), "Root zone"),
 		    /href="\/ds\/root"[^]*<i>seen<\/i>/);
 	assert.match(await get("/ds/tlds.txt"), /^\. +2026-12-27 /m);
@@ -324,7 +433,7 @@ test("before there is anything to show", async () => {
 test("words that are not ours are escaped, and there is no JavaScript",
     async () => {
 	const { get, ask } = await make();
-	for (const path of ["/", "/ds/tlds", "/ds/tld/com", "/ds/algorithm/13",
+	for (const path of ["/", "/?sort=-d2", "/ds/tld/com", "/ds/algorithm/13",
 	    "/ds/digest/2", "/method", "/ds/tld/nl", "/nowhere"]) {
 		const page = await ask(path);
 		assert.match(page.headers.get("Content-Security-Policy")!,
@@ -427,7 +536,7 @@ test("a page is loaded again when it should have something new", async () => {
 	assert.equal(await fresh("/ds/tld/org", "07:18:00"), minutes(41));
 	assert.equal(await fresh("/ds/tld/org", "08:18:00"), soonest);
 	await read("com", 28, 27);
-	for (const path of ["/", "/ds/tlds", "/ds/algorithm/13", "/ds/tld/org"])
+	for (const path of ["/", "/?sort=tld", "/ds/algorithm/13", "/ds/tld/org"])
 		assert.equal(await fresh(path, "07:47:00"), minutes(12), path);
 
 	// Nothing more until the next day.

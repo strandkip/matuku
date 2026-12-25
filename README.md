@@ -11,7 +11,7 @@ The matuku, or Australasian bittern, is more often detected than seen.
 ## What it does so far
 
 Each day it fetches IANA's registries of DNSSEC algorithms and digest
-types. Then it asks CZDS, ICANN's Centralized Zone Data Service, for a new
+types, and its list of TLDs. Then it asks CZDS, ICANN's Centralized Zone Data Service, for a new
 token and the list of the TLD zones the maintainer's account may download,
 and notes which have arrived and which have gone. Then it reads every one
 of them, and keeps totals: delegations, signed delegations, and how many
@@ -63,7 +63,8 @@ is kept by Cloudflare for seven days. These are kept for good, since the
 history is what the site is for: the days on which each zone was offered;
 for each zone and day, whether it was read, its totals, and its file's
 size, date and serial; the first proof of each pair in each TLD, and the
-latest; and each version of IANA's two registries. All of
+latest; each version of IANA's two registries; and the first and last days
+on which IANA listed each TLD. All of
 it together grows by about 10,000 short rows a day
 ([decision 0003](docs/decisions/0003-what-we-take-from-czds.md)).
 

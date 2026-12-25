@@ -112,10 +112,28 @@ export function levels(v: Value): [string, string | null][] {
 	    ["validation", v.validate]];
 }
 
+// Whether we have no way to read a TLD's zone, and never have had.
+export const noData = (t: Tld): boolean => t.lastOffered === null &&
+    t.lastTried === null;
+
+// What a TLD's page asks of its registry, if we have no zone data.
+// Joe chose this address for it (25 December 2026).
+export const CONTACT = "jabley@strandkip.nl";
+export const invitation = (tld: string): string[] => [
+    `If you run .${tld}, please help us to fill in this page. A zone ` +
+    "transfer (AXFR) would be ideal, with a TSIG key if you like, so that we " +
+    "can read the zone once a day. We keep only totals and, for each pair of " +
+    "algorithm and digest type, the name of one domain that proves it.",
+    "If you cannot share the zone, we would still like to hear from you: " +
+    "how many delegations have each pair, or which ones you accept."];
+
 // What is known of a TLD's zone, in sentences.
 export function zoneState(t: Tld, asked: string | null): string[] {
 	const said: string[] = [];
-	if (t.lastRead === null)
+	if (noData(t))
+		said.push("We have no zone data for it: CZDS has never offered " +
+		    "us its zone, and we have no other way to read it.");
+	else if (t.lastRead === null)
 		said.push("Its zone has not been read yet.");
 	else
 		said.push(`Zone last read on ${inWords(t.lastRead)}.`);
@@ -191,11 +209,6 @@ export function seenIn(sightings: Sighting[], v: Value): [string, string][] {
 export const readTlds = (data: Data): number =>
     data.tlds.filter((t) => t.lastRead !== null).length;
 
-// How many TLDs there are, which is how many delegations the root zone had when
-// we last read it. Null if we never have.
-export const allTlds = (data: Data): number | null =>
-    data.root?.zone.delegations ?? null;
-
 // Where an answer came from.
 export const fromWhom = (server: string): string => server === RESOLVER ?
     `The public resolver ${server}` : `The TLD's own server at ${server}`;
@@ -227,7 +240,8 @@ export const SOURCES: Passage = ["Where the data comes from",
     "read shows as \u201cno zone data\u201d. Most country-code TLDs are " +
     "not in CZDS. Some registries offer their zones by zone transfer, and we " +
     "read those once a day too: each one\u2019s page says so. The root zone is " +
-    "one of them, but it is not counted as a TLD."];
+    "one of them, but it is not counted as a TLD. IANA\u2019s list says " +
+    "which TLDs there are."];
 
 export const PROOFS: Passage = ["What a proof is",
     "For each (algorithm, digest type) pair seen in a TLD, we ask one of " +

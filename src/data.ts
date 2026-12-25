@@ -124,8 +124,10 @@ export interface Data {
 	asked: string | null;
 	// In how many seconds a page of this may have something new.
 	fresh: number;
-	// Everything but the root zone, which is not a TLD, and so is counted
-	// with none of them, unless it is the one asked for.
+	// How many TLDs the root zone has, or null if we do not know yet.
+	there: number | null;
+	// Every TLD, whether we have its zone or not. The root zone is not one,
+	// and so is counted with none of them, unless it is the one asked for.
 	tlds: Tld[];
 	sightings: Sighting[];
 	root: { zone: Tld; sightings: Sighting[] } | null;
@@ -174,7 +176,9 @@ export async function load(db: D1Database, now: number, tld?: string):
 		db.prepare(`SELECT name, parsed, max(last_seen) FROM registries
 		    GROUP BY name`),
 		db.prepare("SELECT max(day) AS asked, " +
-		    "asked_at AS askedAt FROM days"),
+		    "asked_at AS askedAt, (SELECT count(*) FROM root_tlds " +
+		    "WHERE last = (SELECT max(last) FROM root_tlds)) AS there " +
+		    "FROM days"),
 		db.prepare(`
 			SELECT z.tld, min(o.first) AS firstOffered,
 			    max(o.last) AS lastOffered,
@@ -189,8 +193,9 @@ export async function load(db: D1Database, now: number, tld?: string):
 				WHERE r.tld = z.tld AND r.day > (SELECT
 				    date(max(day), '-7 days') FROM days))
 				AS after
-			FROM (SELECT tld FROM offers UNION SELECT tld FROM tlds)
-			    AS z
+			FROM (SELECT tld FROM offers UNION SELECT tld FROM tlds
+			    UNION SELECT tld FROM root_tlds WHERE last =
+				(SELECT max(last) FROM root_tlds)) AS z
 			LEFT JOIN offers AS o ON o.tld = z.tld
 			LEFT JOIN tlds AS t ON t.tld = z.tld
 			${only} GROUP BY z.tld ORDER BY z.tld`).bind(...args),
@@ -215,6 +220,7 @@ export async function load(db: D1Database, now: number, tld?: string):
 		registries: new Registries(JSON.parse(parsed.algorithms),
 		    JSON.parse(parsed.digests)),
 		asked,
+		there: days!.results[0]?.there || null,
 		fresh: freshIn(zones, asked, days!.results[0]?.askedAt ?? 0,
 		    now),
 		tlds: counted(zones), sightings: counted(seen),

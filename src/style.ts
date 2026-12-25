@@ -106,12 +106,35 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
 .lines tbody th { font-weight: 600 }
 .lines tbody tr:last-child > * { border-bottom: 0 }
 .lines .num { text-align: right; font-variant-numeric: tabular-nums }
-.dots { min-width: 960px; table-layout: fixed }
+.dots { min-width: 1080px; table-layout: fixed }
 .dots th, .dots td { padding: 0 2px; height: 44px; text-align: center;
   vertical-align: middle }
-.dots thead th { height: auto; padding: 0 2px 8px; font-weight: 600 }
+.dots thead th { height: auto; padding: 0; font-weight: 600;
+  scroll-margin: 160px 24px 0 }
+.dots thead a { display: flex; flex-direction: column; min-height: 44px;
+  justify-content: flex-end; padding: 0 2px 8px; color: inherit;
+  text-decoration: none }
+.dots thead a:hover { text-decoration: underline }
+.dots thead [aria-sort] { color: var(--ink) }
+.dots thead [aria-sort] a::before { content: "▾"; line-height: 1 }
+.dots thead [aria-sort="ascending"] a::before { content: "▴" }
+.dots th:nth-child(2) { width: 122px }
+.dots .n, .dots th:nth-child(2) { padding-right: 12px; text-align: right;
+  font-variant-numeric: tabular-nums }
+nav { display: flex; align-items: center; justify-content: center;
+  flex-wrap: wrap; gap: 0 8px; margin-top: 8px }
+.invite { padding: 24px; border-radius: 6px; background: #eff4e8 }
+.invite p { margin-top: 12px; max-width: 72ch }
+.button { display: inline-block; margin-right: 12px; padding: 10px 20px; border-radius: 6px;
+  font-weight: 600; color: #fff; background: var(--navy);
+  text-decoration: none }
+.button:hover { color: #fff; text-decoration: underline }
+nav a, nav span { padding: 10px 8px }
+nav span { color: var(--rule) }
+nav p { padding: 0 8px; font-variant-numeric: tabular-nums }
 .dots th:first-child { width: 150px; text-align: left; font-size: 17px;
-  overflow-wrap: anywhere }
+  overflow-wrap: anywhere; position: sticky; left: 0; z-index: 1;
+  background: #fff }
 .dots th:last-child { width: 64px }
 .dots thead th:first-child { font-size: 14px; font-weight: 400 }
 .dots .d { background: var(--pale) }
@@ -152,6 +175,8 @@ footer p { margin-top: 12px; max-width: 76ch }
     justify-content: center; gap: 0 }
   .alg span { font-size: 13px; line-height: 1.2 }
   .brief { display: inline }
+  .dots th:first-child { width: 112px }
+  nav p { order: -1; flex-basis: 100%; text-align: center }
   /* Out of sight, but still read aloud. */
   .full { position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip-path: inset(50%) }
