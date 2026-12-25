@@ -22,31 +22,40 @@ type **Secret**, twice:
   https://czds.icann.org with.
 - `CZDS_PASSWORD`: its password.
 
+CZDS's API takes these alone. Its documents do not say whether it lets
+in an account that has multi-factor authentication on.
+
 Then **Deploy**. They go nowhere else: not into GitHub, nor into a chat.
 Secrets added in the dashboard survive wrangler's deploys. If the
 password changes, change it here too.
 
 ## 3. The deploy token
 
-Your profile (top right), **API Tokens**, **Create Token**, and the
-**Edit Cloudflare Workers** template. Of its permissions, only this one
-is needed, and one has to be added:
+These are Cloudflare's
+[own steps](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)
+as they were in December 2026.
 
-- Account, **Workers Scripts**: Edit
-- Account, **Containers**: Edit
-
-The others can be removed. Account resources: the Strandkip account
-only. Zone resources: none are needed. Name it `matuku GitHub Actions
-deploy`, and copy it: it is shown once.
+1. Your profile icon (top right), **Settings**, **User settings**,
+   **API credentials**, **API tokens**, then **Create token**.
+2. Name it `matuku GitHub Actions deploy`.
+3. Under **Policies**, **Start from scratch**, then **Start with an
+   Account policy**, for the Strandkip account only.
+4. Set these two permissions, and no others:
+   - **Workers Scripts**: Edit
+   - **Containers**: Edit
+5. Choose a **Token expiration**. When it expires, deploys fail until
+   there is a new one.
+6. **Continue to summary**, check it, then **Create token**. Copy the
+   token: it is shown once.
 
 ## 4. The repository's secrets
 
-At https://github.com/strandkip/matuku/settings/secrets/actions, on the
-**Secrets** tab, add two repository secrets:
+At https://github.com/strandkip/matuku/settings/secrets/actions, add two
+with **New repository secret**:
 
 - `CLOUDFLARE_API_TOKEN`: the token from step 3.
-- `CLOUDFLARE_ACCOUNT_ID`: the 32 hexadecimal digits after
-  `dash.cloudflare.com/` in the address bar.
+- `CLOUDFLARE_ACCOUNT_ID`: in Cloudflare's dashboard, press Cmd-K or
+  Ctrl-K, type `Copy account ID`, and select the result.
 
 ## 5. Merge, and watch it deploy
 
