@@ -68,7 +68,7 @@ button { padding: 0 20px; border: 0; font-weight: 600; color: #fff;
   min-height: 44px; font-size: 16px; color: var(--ink); cursor: pointer }
 .filter [type=checkbox] { width: 20px; height: 20px; margin: 0; padding: 0;
   accent-color: var(--navy) }
-.filter > a { line-height: 44px }
+.filter > .button { height: 44px; margin: 0; padding: 0 20px; line-height: 44px }
 .title { display: flex; flex-wrap: wrap; align-items: baseline;
   justify-content: space-between; gap: 8px 32px; margin-top: 40px }
 .title h1 { font-size: clamp(36px, 9vw, 72px); line-height: 1;

@@ -368,13 +368,14 @@ test("the table can be cut down to some of the TLDs", async () => {
 	assert.match(page, /name="name" value="t"/);
 	assert.match(page, /href="\/\?by=domains&#38;type=g&#38;name=t#by-domains"/);
 	assert.match(page, /href="\/\?by=-tld&#38;type=g&#38;name=t&#38;page=2#by-tld" rel="next"/);
-	assert.match(page, /href="\/\?by=-tld#by-tld">Show all/);
+	assert.match(page, /class="button" href="\/\?by=-tld#tlds">Reset</);
 	const plain = await get("/");
 	assert.equal(boxes(plain).match(/ checked/g)?.length, 6);
 	assert.equal(boxes(await get("/?type=")).match(/ checked/g)?.length, 3);
 	// So that a form with nothing ticked is not taken for no form at all.
 	assert.match(plain, /type="hidden" name="type" value="">[^]*type="hidden" name="info" value="">/);
-	assert.doesNotMatch(plain, /Show all/);
+	assert.match(plain, /<button type="reset">Reset</);
+	assert.doesNotMatch(plain, /class="button"/);
 	assert.match(plain, /Every TLD, whether/);
 	assert.match(page, /Only some of the TLDs/);
 	// Part of a name in its own script is no part of its A-label.
