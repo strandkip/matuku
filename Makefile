@@ -42,6 +42,10 @@ regress: test
 typecheck:
 	npx tsc --noEmit
 
+# The site's drawing, from art/ into the Worker.
+art:
+	$(NODE) --experimental-strip-types --no-warnings tools/art.ts
+
 lint:
 	shellcheck -S warning container/collect container/results \
 	    tests/run-tests.sh tests/stubs/curl
@@ -53,4 +57,4 @@ build:
 
 check: test typecheck build
 
-.PHONY: all test regress typecheck lint build check
+.PHONY: all test regress typecheck art lint build check

@@ -27,6 +27,10 @@ than the evidence shows.
   the only file that imports `cloudflare:workers`; the tests do not load
   it. `src/index.ts`: the Worker.
 - `src/page.ts`: the page at tldparams.org until the first release.
+- `art/matuku.svg`: the site's gull, drawn in strandkip/private
+  (`graphics/avatars/`) and copied here. `make art` builds
+  `src/art.data.ts` from it. It is not under the ISC licence, but
+  `LICENCE.artwork`.
 - `test/`: tests of the TypeScript, on plain Node.js. `tests/`: tests of
   the collector, POSIX sh, TAP, with a stand-in for curl.
 
