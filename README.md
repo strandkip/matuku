@@ -17,10 +17,17 @@ and notes which have arrived and which have gone. Then it reads every one
 of them, and keeps totals: delegations, signed delegations, and how many
 use each pair of algorithm and digest type.
 
+For each pair found in a TLD, it then asks the TLD's own servers for the
+DS records of one name that has it, and keeps the signed answer, with
+those needed to validate it from the root zone's keys. That is the proof,
+and anyone can check it without trusting this site or CZDS. One name is
+kept for each pair, and changes only when its DS goes.
+
 A Cloudflare Worker keeps the time and holds the CZDS credentials. It
 starts a Container that runs `curl | gzip -dc | awk` on each zone in
-turn. No zone is ever written to disk, and no name from one is kept or
-printed.
+turn. No zone is ever written to disk. For each pair, up to eight names
+pass to the Worker to be looked up, and all but the one that proves the
+pair are forgotten.
 
 The results will be at https://tldparams.org, which has nothing to show
 yet. It will judge what it finds by the rules proposed in
@@ -29,8 +36,7 @@ applied to IANA's registries as they are that day.
 
 ## What comes next
 
-1. A signed DNS answer as proof for each pair seen in each TLD, and
-   pages: algorithms and digest types across the TLDs, and each TLD at a
+1. Pages: algorithms and digest types across the TLDs, and each TLD at a
    glance.
 2. Statements from registry operators, such as an archived web page or
    an e-mail, added to this repository by pull request.
@@ -52,7 +58,8 @@ The Worker's log, which holds only counts, errors and the names of TLDs,
 is kept by Cloudflare for seven days. These are kept for good, since the
 history is what the site is for: the days on which each zone was offered;
 for each zone and day, whether it was read, its totals, and its file's
-size, date and serial; and each version of IANA's two registries. All of
+size, date and serial; the first proof of each pair in each TLD, and the
+latest; and each version of IANA's two registries. All of
 it together grows by about 10,000 short rows a day
 ([decision 0003](docs/decisions/0003-what-we-take-from-czds.md)).
 
