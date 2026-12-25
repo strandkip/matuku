@@ -87,8 +87,8 @@ The Worker wakes at 17 minutes past each hour from 07:17 to 23:17 UTC,
 and does its day's work the first time it can. In the `matuku` Worker,
 open **Observability** (it may be called **Logs**). In order, expect:
 
-- `checked in`, with how many zones CZDS offers the account, how many
-  are due to be read, and which have arrived and left;
+- `checked in`, with how many zones CZDS offers the account, and which
+  have arrived and left;
 - `started the Container`;
 - `could not read a zone`, for each that could not be, and why;
 - `finished`, with how many zones were read, how many were not, and the
@@ -97,4 +97,4 @@ open **Observability** (it may be called **Logs**). In order, expect:
 If it says `check-in failed`, it says why: HTTP 401 means that the
 username or password is wrong. It tries three times a day and then waits
 for the next, so as not to lock the account. A zone that could not be
-read is tried again a day later, and that day is a gap.
+read is tried again the next day, and that day is a gap.

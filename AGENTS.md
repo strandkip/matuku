@@ -60,7 +60,9 @@ than the evidence shows.
   before anything is downloaded (Joe, 25 December 2026). A zone that is
   not offered, one that could not be read, and one that was read and
   lacks a pair are three different things: never confuse them.
-- One download of a zone in 24 hours, failed or not. `src/run.ts` saves
+- One download of a zone each day (UTC), failed or not. CZDS's "once per
+  24-hour period" is taken to mean that, with no timing of each zone, until
+  we learn otherwise (Joe, 25 December 2026). `src/run.ts` saves
   that it is about to start before it starts, so that a crash cannot
   lead to a second.
 - The dashboard exists to show the rules proposed in
@@ -74,9 +76,6 @@ than the evidence shows.
 - Everything the draft would accept is always shown, however rare. The
   post-quantum algorithms are the most interesting: never fold them away
   (Joe, 25 December 2026).
-- CZDS's 24 hours are counted from when each download began, which the
-  Container reports, so it waits for a zone that is not due yet. When we
-  cannot tell whether a zone was downloaded, it counts as downloaded.
 - Cloudflare will not start a Container with an environment variable of
   more than 16,000 octets, so the zones go in several.
 - The credentials stay in the Worker, and the Container gets only the

@@ -28,7 +28,7 @@
  * Each day begins with IANA's registries, and then a check-in: a new
  * token, and the list of the zones CZDS offers us. Nothing is downloaded
  * without one. Then the Container reads every zone offered, one at a
- * time, and what it counted is stored as it goes.
+ * time and once a day, and what it counted is stored as it goes.
  */
 
 import { authenticate, CzdsError, offered, USER_AGENT, type Fetch } from
@@ -43,12 +43,6 @@ import type { Store } from "./store.ts";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-// CZDS allows one download of a zone in 24 hours.
-export const BETWEEN_DOWNLOADS = 24 * HOUR;
-// The Container waits until a zone may be downloaded again, but not for
-// longer than this: a zone last tried later in the day than that is left
-// out, and is ready when the next day's run begins.
-export const MAX_WAIT = 5 * HOUR;
 // After telling the Container to stop, look again after this long. It
 // is longer than the time after which Cloudflare stops a Container that
 // has been left alone (INACTIVE in src/collector.ts), so that asking
@@ -83,9 +77,6 @@ export interface State {
 	checkedIn: boolean;
 	failures: number;
 	offers: Offers;
-	// When each zone's last download began, or, if that is not known,
-	// the latest that it can have.
-	zones: Record<string, { tried: number }>;
 	run: Run | null;
 	// The last day on which IANA's registries were fetched.
 	registries?: string;
@@ -94,8 +85,7 @@ export interface State {
 }
 
 export const NEW_STATE: State = {
-	day: null, checkedIn: false, failures: 0, offers: NO_OFFERS, zones: {},
-	run: null,
+	day: null, checkedIn: false, failures: 0, offers: NO_OFFERS, run: null,
 };
 
 export interface World {
@@ -119,32 +109,15 @@ export interface World {
 	};
 }
 
-// A zone to download, not before a time in seconds.
-export interface Item {
-	zone: string;
-	when: number;
-	url: string;
-}
-
-// The zones to download today, the one that may be first, first.
-export function due(state: State, links: Map<string, string>, now: number):
-    Item[] {
-	return [...links].map(([zone, url]) => {
-		const tried = state.zones[zone]?.tried;
-		// Rounded up, so never a moment early.
-		return { zone, url, when: tried === undefined ? 0 :
-		    Math.ceil((tried + BETWEEN_DOWNLOADS) / 1000) };
-	}).filter((i) => i.when * 1000 <= now + MAX_WAIT)
-	    .sort((a, b) => a.when - b.when || (a.zone < b.zone ? -1 : 1));
-}
-
-// The items as the Container takes them: ZONES_0, ZONES_1 and so on.
-export function variables(items: Item[]): Record<string, string> {
+// The zones and their URLs as the Container takes them: ZONES_0, ZONES_1 and
+// so on.
+export function variables(links: Iterable<[string, string]>):
+    Record<string, string> {
 	const env: Record<string, string> = {};
 	let value = "";
 	let n = 0;
-	for (const { zone, when, url } of items) {
-		const item = `${zone}@${when}=${url}`;
+	for (const [zone, url] of links) {
+		const item = `${zone}=${url}`;
 		if (value !== "" && value.length + 1 + item.length > MAX_VARIABLE) {
 			env[`ZONES_${n++}`] = value;
 			value = "";
@@ -209,13 +182,12 @@ export async function hour(world: World): Promise<void> {
 	// Before the state: if it fails, the next hour checks in again.
 	await world.store.offered(day, now, offers);
 
-	const items = due(state, links, now);
 	// On the first day every zone has just arrived, which is no news.
-	world.log("checked in", { offered: links.size, due: items.length,
+	world.log("checked in", { offered: links.size,
 	    ...(first ? {} : change) });
-	if (items.length > 0)
+	if (links.size > 0)
 		state.run = { day, started: now,
-		    zones: items.map((i) => i.zone), reported: [], read: 0,
+		    zones: [...links.keys()], reported: [], read: 0,
 		    lines: 0 };
 
 	// Saved before the Container starts: were it the other way about, a
@@ -224,8 +196,8 @@ export async function hour(world: World): Promise<void> {
 	if (state.run === null)
 		return;
 	await world.wake(MINUTE);
-	await world.container.start({ TOKEN: token, ...variables(items) });
-	world.log("started the Container", { zones: items.length });
+	await world.container.start({ TOKEN: token, ...variables(links) });
+	world.log("started the Container", { zones: links.size });
 }
 
 // Fetch IANA's registries. If that fails, the next hour tries again, and
@@ -287,10 +259,6 @@ export async function minute(world: World): Promise<void> {
 	if (!running || done || late) {
 		const reported = new Set(run.reported);
 		const missing = run.zones.filter((z) => !reported.has(z));
-		// Any of these may have been downloaded without our hearing of
-		// it, so none is tried again until a day from now.
-		for (const zone of missing)
-			state.zones[zone] = { tried: world.now() };
 		if (missing.length > 0)
 			world.log(late ? "stopped the Container: out of time" :
 			    "the Container stopped early",
@@ -334,9 +302,6 @@ async function take(world: World, state: State, run: Run): Promise<boolean> {
 	run.lines += results.lines;
 	for (const report of reports) {
 		const why = unread(report);
-		const { started } = report.numbers;
-		state.zones[report.zone] = { tried: started === undefined ?
-		    world.now() : started * 1000 };
 		run.reported.push(report.zone);
 		if (why === null)
 			run.read++;

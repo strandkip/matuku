@@ -23,39 +23,27 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AUTHENTICATE, LINKS } from "../src/czds.ts";
 import { REGISTRIES } from "../src/iana.ts";
-import { due, MAX_VARIABLE, NEW_STATE, variables } from "../src/run.ts";
+import { MAX_VARIABLE, variables } from "../src/run.ts";
 import { DONE, Fake, link, PASSWORD, report, TOKEN } from "./helpers.ts";
 
-const HOUR = 3_600_000;
-
-// A report whose download began this long after the fake's time.
-function at(fake: Fake, zone: string, after = 0,
-    changes: Record<string, string> = {}): string {
-	return report(zone, { started: String(fake.time / 1000 + after),
-	    ...changes });
-}
-
-const all = (fake: Fake) => at(fake, "com") + at(fake, "museum") +
-    at(fake, "org") + DONE;
+const ALL = report("com") + report("museum") + report("org") + DONE;
 
 test("each day every zone offered is read, and stored as it goes",
     async () => {
 	const fake = new Fake();
 	await fake.hour();
 	assert.deepEqual(fake.started, [{ TOKEN, ZONES_0:
-	    ["com", "museum", "org"].map((z) => `${z}@0=${link(z)}`)
+	    ["com", "museum", "org"].map((z) => `${z}=${link(z)}`)
 		.join(" ") }]);
 	assert.deepEqual(fake.offers.map((o) => [o.day,
 	    Object.keys(o.offers.zones)]),
 	    [["2026-12-26", ["com", "museum", "org"]]]);
 
-	const start = fake.time;
-	fake.results = at(fake, "com");
+	fake.results = report("com");
 	await fake.minute();
 	await fake.minute();
 	assert.deepEqual(fake.readings.map((r) => [r.day, r.report.zone]),
 	    [["2026-12-26", "com"]]);
-	assert.equal(fake.state!.zones.com!.tried, start);
 	assert.equal(fake.stops, 0);
 
 	// One zone's report is cut short, and is taken in once it is whole.
@@ -87,28 +75,10 @@ test("each day every zone offered is read, and stored as it goes",
 	assert.equal(fake.offers.length, 2);
 });
 
-test("no zone is downloaded twice in 24 hours", () => {
-	const now = Date.parse("2026-12-27T07:17:00Z");
-	const tried = (hours: number) =>
-	    ({ tried: now - hours * HOUR + 1 });
-	const state = { ...NEW_STATE, zones: { early: tried(30),
-	    late: tried(20), later: tried(19), never: tried(18.9) } };
-	const links = new Map(["later", "late", "never", "new", "anew",
-	    "early"].map((z) => [z, link(z)]));
-	const items = due(state, links, now);
-	assert.deepEqual(items.map((i) => i.zone),
-	    ["anew", "new", "early", "late"]);
-	assert.equal(items[1]!.when, 0);
-	assert.equal(items[3]!.when, now / 1000 + 4 * 3600 + 1);
-	for (const i of items)
-		assert.equal(i.when === 0 || i.when * 1000 >=
-		    state.zones[i.zone as "early"].tried + 24 * HOUR, true);
-});
-
 test("no variable is too long for Cloudflare", () => {
 	const items = Array.from({ length: 1100 }, (_, i) => {
 		const zone = `xn--${String(i).padStart(20, "a")}`;
-		return { zone, when: 1_766_733_420, url: link(zone) };
+		return [zone, link(zone)] as [string, string];
 	});
 	const env = variables(items);
 	const names = Object.keys(env);
@@ -117,13 +87,13 @@ test("no variable is too long for Cloudflare", () => {
 	for (const v of Object.values(env))
 		assert.equal(v.length <= MAX_VARIABLE, true);
 	assert.deepEqual(Object.values(env).join(" ").split(" "),
-	    items.map((i) => `${i.zone}@${i.when}=${i.url}`));
+	    items.map(([zone, url]) => `${zone}=${url}`));
 	assert.deepEqual(variables([]), {});
 });
 
 test("each day begins with a new token and the list, once", async () => {
 	const fake = new Fake();
-	fake.results = all(fake);
+	fake.results = ALL;
 	await fake.hour();
 	await fake.minute();
 	fake.later(1);
@@ -138,17 +108,16 @@ test("each day begins with a new token and the list, once", async () => {
 test("zones that come and go are logged, but not the first list",
     async () => {
 	const fake = new Fake();
-	fake.results = all(fake);
+	fake.results = ALL;
 	await fake.hour();
 	await fake.minute();
-	assert.deepEqual(fake.logs[0], { message: "checked in", offered: 3,
-	    due: 3 });
+	assert.deepEqual(fake.logs[0], { message: "checked in", offered: 3 });
 	fake.offered = ["com", "museum", "nl"];
 	fake.later(24);
 	await fake.hour();
 	assert.deepEqual(fake.said("checked in")[1], { message: "checked in",
-	    offered: 3, due: 3, arrived: ["nl"], left: ["org"] });
-	assert.match(fake.started[1]!.ZONES_0!, /^nl@0=/);
+	    offered: 3, arrived: ["nl"], left: ["org"] });
+	assert.match(fake.started[1]!.ZONES_0!, / nl=/);
 });
 
 test("IANA's registries are fetched once a day", async () => {
@@ -211,14 +180,14 @@ test("a check-in that fails is tried three times a day", async () => {
 	}
 });
 
-test("a zone not read whole is stored as such, and waits a day",
+test("a zone not read whole is stored as such, and waits for the next",
     async () => {
 	for (const changes of [{ curl: "18" }, { last_soa: "0" }] as
 	    Record<string, string>[]) {
 		const fake = new Fake();
 		fake.offered = ["com"];
 		await fake.hour();
-		fake.results = at(fake, "com", 0, changes) + DONE;
+		fake.results = report("com", changes) + DONE;
 		await fake.minute();
 		assert.equal(fake.readings.length, 1);
 		assert.deepEqual(fake.said("could not read a zone")
@@ -247,14 +216,12 @@ test("the Container is stopped after eight hours", async () => {
 	assert.deepEqual(fake.finished, ["2026-12-26"]);
 	assert.deepEqual(fake.said("stopped the Container: out of time")
 	    .map((l) => l.first), [["org"]]);
-	// It may have been downloaded just now, so it waits a day from now.
-	assert.equal(fake.state!.zones.org!.tried, fake.time);
 });
 
 test("results the store would not take are asked for again", async () => {
 	const fake = new Fake();
 	await fake.hour();
-	fake.results = all(fake);
+	fake.results = ALL;
 	fake.broken = true;
 	await fake.minute();
 	assert.equal(fake.readings.length, 0);
@@ -271,7 +238,7 @@ test("a day's file that could not be written is written later",
     async () => {
 	const fake = new Fake();
 	await fake.hour();
-	fake.results = all(fake);
+	fake.results = ALL;
 	const world = fake.world();
 	world.store.finish = async () => { throw new Error("R2 is busy"); };
 	const { hour, minute } = await import("../src/run.ts");
@@ -308,7 +275,7 @@ test("a check-in that could not be stored is done again", async () => {
 test("what was read is kept if the Container cannot be stopped",
     async () => {
 	const fake = new Fake();
-	fake.results = all(fake);
+	fake.results = ALL;
 	await fake.hour();
 	fake.stuck = true;
 	await fake.minute();
@@ -347,7 +314,7 @@ test("a Container that does not answer is asked again", async () => {
 	await fake.minute();
 	assert.equal(fake.stops, 0);
 	assert.notEqual(fake.alarm, null);
-	fake.results = all(fake);
+	fake.results = ALL;
 	await fake.minute();
 	assert.equal(fake.readings.length, 3);
 });
@@ -367,7 +334,7 @@ test("a Container that stops by itself loses only what it had not told",
 	assert.equal(fake.stops, 0);
 });
 
-test("a zone is not downloaded twice if the Container cannot start",
+test("no zone is downloaded twice in a day if the Container cannot start",
     async () => {
 	const fake = new Fake();
 	const world = fake.world();
@@ -387,25 +354,12 @@ test("a report on a zone not asked for is ignored", async () => {
 	fake.results = report("org") + report("com") + DONE;
 	await fake.hour();
 	await fake.minute();
-	assert.deepEqual(Object.keys(fake.state!.zones), ["com"]);
-	assert.equal(fake.readings.length, 1);
-});
-
-test("the state left by the trial is understood", async () => {
-	const fake = new Fake();
-	const tried = fake.time - 20 * HOUR;
-	fake.state = { day: "2026-12-25", checkedIn: true, failures: 0,
-	    offers: { asked: "2026-12-25", zones: {} }, run: null,
-	    zones: { com: { tried, tries: 1, read: true, report: null } },
-	} as unknown as typeof fake.state;
-	await fake.hour();
-	assert.match(fake.started[0]!.ZONES_0!, new RegExp(
-	    `com@${(tried + 24 * HOUR) / 1000}=`));
+	assert.deepEqual(fake.readings.map((r) => r.report.zone), ["com"]);
 });
 
 test("the log and the storage never hold a secret", async () => {
 	const fake = new Fake();
-	fake.results = all(fake);
+	fake.results = ALL;
 	await fake.hour();
 	await fake.minute();
 	const kept = JSON.stringify([fake.logs, fake.state, fake.offers,
