@@ -25,7 +25,7 @@
  * people ask. The cache is passed in, so that the tests can check it.
  */
 
-import { viewOf } from "./html.ts";
+import { queryOf, viewOf } from "./html.ts";
 import { answer, MAX_AGE, type Site } from "./site.ts";
 
 export type Kept = {
@@ -38,12 +38,8 @@ export type Kept = {
 // have the page made again and again by adding nonsense.
 export function keyOf(url: URL): string {
 	const key = new URL(url.pathname, url.origin);
-	if (url.pathname === "/") {
-		const view = viewOf(url.searchParams);
-		key.searchParams.set("by",
-		    (view.other ? "-" : "") + view.sort);
-		key.searchParams.set("page", String(view.page));
-	}
+	if (url.pathname === "/")
+		key.search = queryOf(viewOf(url.searchParams));
 	return key.href;
 }
 

@@ -24,8 +24,8 @@
  * through esc(): names and words from CZDS, IANA and the DNS are not ours.
  */
 
-import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
-    type Value } from "./data.ts";
+import { key, typeOf, type Data, type Pair, type ProofRow, type Sighting,
+    type Tld, type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
 import { stands, type Stand, type Statement } from "./statements.ts";
 import { VERSION } from "./style.ts";
@@ -197,27 +197,95 @@ export interface View {
 	// names, and the largest number, or those seen, for the others.
 	other: boolean;
 	page: number;
+	// Which TLDs to show. Neither ccTLDs nor gTLDs is the same as both,
+	// since a table of nothing is no use to anyone.
+	type: "cc" | "g" | null;
+	zone: boolean;
+	says: boolean;
+	// What their names include, or an empty string.
+	name: string;
 }
 
 const PER_PAGE = 25;
-export const FIRST_VIEW: View = { sort: "domains", other: false, page: 1 };
+export const FIRST_VIEW: View = { sort: "domains", other: false, page: 1,
+    type: null, zone: false, says: false, name: "" };
 
 // The view that a query asks for. What makes no sense is left out.
 export function viewOf(query: URLSearchParams): View {
 	const m = /^(-?)(tld|domains|denied|[ad]\d{1,3})$/
 	    .exec(query.get("by") ?? "");
 	const n = /^[1-9]\d{0,4}$/.exec(query.get("page") ?? "");
-	return { ...(m === null ? FIRST_VIEW : { sort: m[2]!,
-	    other: m[1] !== "" }), page: n === null ? 1 : Number(n[0]) };
+	const types = new Set(query.getAll("type").filter(
+	    (t) => t === "cc" || t === "g"));
+	return { ...FIRST_VIEW, ...(m === null ? {} : { sort: m[2]!,
+	    other: m[1] !== "" }), page: n === null ? 1 : Number(n[0]),
+	    type: types.size === 1 ? [...types][0] as "cc" | "g" : null,
+	    zone: query.get("zone") === "1", says: query.get("says") === "1",
+	    name: nameIn(query.get("name") ?? "") };
 }
+
+// Part of a TLD's name, as we have the names: in lower case, with no dots at
+// its ends. One in its own script becomes its A-label, so it has to be the
+// whole name, since part of one is no part of the other.
+function nameIn(typed: string): string {
+	const bare = typed.trim().replace(/^\.+|\.+$/g, "").toLowerCase()
+	    .slice(0, 63);
+	if (!/[^\x00-\x7f]/.test(bare) || /[\s/?#@:\\[\]]/.test(bare))
+		return bare;
+	try {
+		return new URL(`https://a.${bare}/`).hostname.slice(2);
+	} catch {
+		return bare;
+	}
+}
+
+// A view as a query, always the same for the same view: src/cache.ts keeps
+// pages by it.
+export function queryOf(v: View): string {
+	const query = new URLSearchParams({ by: (v.other ? "-" : "") + v.sort });
+	if (v.type !== null)
+		query.set("type", v.type);
+	if (v.zone)
+		query.set("zone", "1");
+	if (v.says)
+		query.set("says", "1");
+	if (v.name !== "")
+		query.set("name", v.name);
+	if (v.page !== 1)
+		query.set("page", String(v.page));
+	return query.toString();
+}
+
+const filtered = (v: View): boolean => v.type !== null || v.zone || v.says ||
+    v.name !== "";
 
 // The fragment is the column, so that it is in sight on a narrow screen. Each
 // link says what to sort by, even the usual one, and calls it "by" and not
 // "sort", since for an hour on 25 December 2026 Cloudflare told browsers to
 // keep the wrong pages for four hours, under / and under "sort".
 function viewPath(v: View): string {
-	return `/?by=${v.other ? "-" : ""}${v.sort}${
-	    v.page === 1 ? "" : `&amp;page=${v.page}`}#by-${v.sort}`;
+	return `/?${esc(queryOf(v))}#by-${v.sort}`;
+}
+
+// The form that chooses which TLDs the table shows. It keeps the order.
+function filter(v: View): string {
+	const box = (name: string, value: string, on: boolean, label: string) =>
+	    `<label><input type="checkbox" name="${name}" value="${value}"${
+		on ? " checked" : ""}>${label}</label>`;
+	return `<form class="filter" action="/#tlds" method="get">
+<input type="hidden" name="by" value="${v.other ? "-" : ""}${v.sort}">
+<fieldset><legend>Show</legend>
+${box("type", "cc", v.type !== "g", "ccTLDs")}
+${box("type", "g", v.type !== "cc", "gTLDs")}</fieldset>
+<fieldset><legend>Only those with</legend>
+${box("zone", "1", v.zone, "Zone data")}
+${box("says", "1", v.says, "Information from the registry")}</fieldset>
+<label>Name includes<input name="name" value="${esc(v.name)}" maxlength="63"
+  autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+<button>Filter</button>${filtered(v) ? `
+<a href="${viewPath({ ...FIRST_VIEW, sort: v.sort, other: v.other })
+	    }">Show all</a>` : ""}
+</form>`;
 }
 
 // A row for the root zone, and one for each TLD on the page, with a dot for
@@ -246,14 +314,15 @@ function dots(data: Data, asked: View): string {
 	const id = (v: Value) => `${v.which[0]}${v.value}`;
 	// A value with no column is nothing to sort by.
 	const view = ["tld", "domains", "denied", ...columns.map(([v]) => id(v))]
-	    .includes(asked.sort) ? asked : FIRST_VIEW;
+	    .includes(asked.sort) ? asked :
+	    { ...asked, sort: FIRST_VIEW.sort, other: FIRST_VIEW.other };
 	const heading = (sort: string, label: string, title = "") => {
 		const on = view.sort === sort;
 		// Names are sorted upwards first, and everything else downwards.
 		const up = (sort === "tld") !== view.other;
 		return `<th scope="col" id="by-${sort}"${on ? ` aria-sort="${
 		    up ? "ascending" : "descending"}"` : ""}${title === "" ? "" :
-		    ` title="${esc(title)}"`}><a href="${viewPath({ sort,
+		    ` title="${esc(title)}"`}><a href="${viewPath({ ...view, sort,
 		    other: on && !view.other, page: 1 })}">${label}</a></th>`;
 	};
 	const head = heading("tld", "TLD") + heading("domains", "Domains") +
@@ -272,12 +341,17 @@ function dots(data: Data, asked: View): string {
 	    column === undefined ? 0 : has(t, column);
 	const name = (a: Tld, b: Tld) => a.tld < b.tld ? -1 : 1;
 	const way = view.other ? -1 : 1;
-	// Those that we know nothing of come last, whichever way it is. What a
-	// registry says is no help with numbers from its zone.
+	// Those that we know nothing of come last, whichever way it is, except
+	// that names are in order whatever we know. What a registry says is no
+	// help with numbers from its zone.
 	const numeric = view.sort === "domains" || view.sort === "denied";
-	const blank = (t: Tld) => Number(t.lastRead === null &&
+	const blank = (t: Tld) => Number(view.sort !== "tld" && t.lastRead === null &&
 	    (numeric || !said.has(t.tld)));
-	const sorted = [...data.tlds].sort((a, b) => blank(a) - blank(b) ||
+	const wanted = data.tlds.filter((t) =>
+	    (view.type === null || typeOf(t.tld) === view.type) &&
+	    (!view.zone || t.lastRead !== null) &&
+	    (!view.says || said.has(t.tld)) && t.tld.includes(view.name));
+	const sorted = wanted.sort((a, b) => blank(a) - blank(b) ||
 	    way * (view.sort === "tld" ? name(a, b) : number(b) - number(a)) ||
 	    size(b) - size(a) || name(a, b));
 	const pages = Math.max(1, Math.ceil(sorted.length / PER_PAGE));
@@ -287,7 +361,8 @@ function dots(data: Data, asked: View): string {
 	    to < 1 || to > pages || to === at ? `<span>${word}</span>` :
 	    `<a href="${viewPath({ ...view, page: to })}"${rel}>${word}</a>`;
 
-	const root = data.root === null ? [] : [data.root.zone];
+	// The root zone is no TLD, so it is in no choice of them.
+	const root = data.root === null || filtered(view) ? [] : [data.root.zone];
 	const rows = [...root, ...shown].map((t) => {
 		const set = seen.get(t.tld);
 		const empty = t.lastRead === null && set === undefined;
@@ -297,7 +372,11 @@ function dots(data: Data, asked: View): string {
 			said.get(t.tld)?.get(v.which + v.value), empty)}`).join("")
 		    }<td>${empty ? "" : denied.get(t.tld) ?? 0}</tr>`;
 	}).join("\n");
-	return `<div class="wide"><table class="lines dots">
+	if (sorted.length === 0)
+		return `${filter(view)}
+<p>There is no such TLD.</p>`;
+	return `${filter(view)}
+<div class="wide"><table class="lines dots">
 <colgroup><col><col>${columns.map(([, c]) => c === "" ? "<col>" :
 	    `<col class="${c}">`).join("")}<col></colgroup>
 <thead><tr>${head}</tr></thead>
@@ -393,7 +472,7 @@ ${grid(data, cell)}
 ${quantum}
 </ul>
 </section>
-<section>
+<section id="tlds">
 <h2>TLD by TLD</h2>
 <p class="sub">Every TLD, whether we have its zone or not. Follow a heading
 to sort them all by it, and again to turn them round. The whole list is also <a

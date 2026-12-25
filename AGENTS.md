@@ -37,6 +37,8 @@ than the evidence shows.
 - `src/collector.ts`: the Durable Object that gives it the real ones,
   the only file that imports `cloudflare:workers`; the tests do not load
   it. `src/index.ts`: the Worker.
+- `src/tlds.ts`: which TLDs are ccTLDs where the name does not say,
+  copied unchanged from rootchanges: `make tlds` there first.
 - `src/cache.ts`: what a page is kept under in Cloudflare's cache. A page that
   comes to depend on its query has to be added to `keyOf()`: PR 11's sorting
   passed its tests and did nothing on the live site, for want of that.

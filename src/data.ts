@@ -27,6 +27,7 @@
 
 import { dayOf } from "./offers.ts";
 import { FIRST_HOUR, MAX_RUN } from "./run.ts";
+import { TLD_TYPES } from "./tlds.ts";
 import { ROOT } from "./transfers.ts";
 import type { Source } from "./report.ts";
 import { STATEMENTS, type Statement } from "./statements.ts";
@@ -55,6 +56,14 @@ export interface Sighting extends Pair {
 	first: string;
 	last: string;
 	delegations: number;
+}
+
+// A ccTLD or a gTLD, by IANA's root zone database. Those that are neither,
+// such as arpa, are null. src/tlds.ts has only what the names get wrong.
+export function typeOf(tld: string): "cc" | "g" | null {
+	const type = Object.hasOwn(TLD_TYPES, tld) ? TLD_TYPES[tld] :
+	    /^[a-z]{2}$/.test(tld) ? "cc" : "generic";
+	return type === "cc" ? "cc" : type === "generic" ? "g" : null;
 }
 
 export interface Tld {

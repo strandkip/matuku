@@ -22,7 +22,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { answerKept, type Kept } from "../src/cache.ts";
+import { answerKept, keyOf, type Kept } from "../src/cache.ts";
 import { parseRegistry, type Entry, type Registry } from "../src/iana.ts";
 import { NO_OFFERS, update } from "../src/offers.ts";
 import { parseResults } from "../src/report.ts";
@@ -206,10 +206,11 @@ test("the table of TLDs is sorted by any heading, either way", async () => {
 		assert.match(table, /id="by-domains" aria-sort="desc/, sort);
 	}
 	assert.equal((await listed(get, "/")).tlds.join(" "), largest);
-	// ORG has never been read, and so is last whichever way it is.
+	// ORG has never been read, and so is last whichever way it is,
+	// except in order of name.
 	assert.equal(await order("-domains"), "com museum zz aa big org");
-	assert.equal(await order("tld"), "aa big com museum zz org");
-	assert.equal(await order("-tld"), "zz museum com big aa org");
+	assert.equal(await order("tld"), "aa big com museum org zz");
+	assert.equal(await order("-tld"), "zz org museum com big aa");
 	assert.equal(await order("a13"), "aa zz com museum big org");
 	assert.equal(await order("-a13"), "big aa zz com museum org");
 	assert.equal(await order("d2"), largest);
@@ -305,6 +306,62 @@ test("what a registry says is shown apart from what is seen", async () => {
 	    /say they accept it: nl\./);
 });
 
+test("the table can be cut down to some of the TLDs", async () => {
+	const statements: Statement[] = [{ tlds: ["nl", "com"], by: "R",
+	    kind: "documentation", title: "T", url: "https://registry.example/",
+	    checked: "2026-12-25", quotation: "Q",
+	    accepts: { algorithms: [13], digests: [] } }];
+	const { get, store } = await make({ statements });
+	await store.everyTld("2026-12-27", manyTlds("com", "nl", "org", "arpa",
+	    "co", "xn--p1ai", "xn--ses554g"));
+	const show = async (query: string) => (await listed(get,
+	    `/?by=tld&${query}`)).tlds.filter((t) => !/^t\d/.test(t!)).join(" ");
+	assert.equal(await show("type=cc"), "co nl xn--p1ai");
+	assert.equal(await show("name=co"), "co com");
+	assert.equal(await show("name=co&type=g"), "com");
+	assert.equal(await show("name=.COM"), "com");
+	assert.equal(await show("name=%D1%80%D1%84"), "xn--p1ai");
+	assert.equal(await show("name=ses554&type=g"), "xn--ses554g");
+	// It is neither, so only a choice that has both has it.
+	assert.equal(await show("name=arpa"), "arpa");
+	assert.equal(await show("name=arpa&type=cc&type=g"), "arpa");
+	assert.equal(await show("name=arpa&type=g"), "");
+	assert.equal(await show("zone=1"), "com museum");
+	assert.equal(await show("says=1"), "com nl");
+	assert.equal(await show("says=1&zone=1"), "com");
+
+	// The choice and the order each keep the other, page by page.
+	const page = await get("/?by=-tld&type=g&name=t&says=0");
+	const form = page.slice(page.indexOf('<form class="filter"'),
+	    page.indexOf("TLD by TLD") < 0 ? 0 : page.indexOf("Name includes") + 200);
+	assert.match(form, /name="by" value="-tld"/);
+	assert.match(form, /value="cc">/);
+	assert.match(form, /value="g" checked>/);
+	assert.match(form, /name="name" value="t"/);
+	assert.match(page, /href="\/\?by=domains&#38;type=g&#38;name=t#by-domains"/);
+	assert.match(page, /href="\/\?by=-tld&#38;type=g&#38;name=t&#38;page=2#by-tld" rel="next"/);
+	assert.match(page, /href="\/\?by=-tld#by-tld">Show all/);
+	const plain = await get("/");
+	assert.match(plain, /value="cc" checked>[^]*value="g" checked>[^]*name="zone" value="1">[^]*name="says" value="1">/);
+	assert.doesNotMatch(plain, /Show all/);
+
+	const none = await get("/?name=%22%3E%3Cb%3E%20%3F%C3%A9");
+	assert.match(none, /There is no such TLD/);
+	assert.doesNotMatch(none, /"><b>/);
+});
+
+test("the cache tells apart what the front page tells apart", () => {
+	const key = (query: string) => keyOf(
+	    new URL(`https://tldparams.org/?${query}`));
+	const all = ["", "by=tld", "by=-tld", "page=2", "type=cc", "type=g",
+	    "zone=1", "says=1", "name=co"];
+	assert.equal(new Set(all.map(key)).size, all.length);
+	for (const same of ["type=cc&type=g", "zone=0", "name=", "x=1", "by=no",
+	    "type=", "page=1", "name=.", "by=domains&type=g&type=cc"])
+		assert.equal(key(same), key(""), same);
+	assert.equal(key("name=CO&type=cc"), key("type=cc&type=cc&name=co."));
+});
+
 test("a TLD has a row and a page even if we have no zone data", async () => {
 	const { get, ask, store } = await make();
 	await store.everyTld("2026-12-26", manyTlds("com", "gone", "nl", "org"));
@@ -349,12 +406,12 @@ test("the table of TLDs comes a page at a time", async () => {
 		assert.match(table, new RegExp(`<p>${words} of 60</p>`));
 		all.push(...tlds as string[]);
 	}
-	assert.deepEqual(all, ["com", "museum", ...more, "org"]);
+	assert.deepEqual(all, ["com", "museum", "org", ...more]);
 	const first = (await listed(get, "/")).table;
 	assert.match(first, /<span>First<\/span><span>Previous<\/span>/);
-	assert.match(first, /href="\/\?by=domains&amp;page=2#by-domains" rel="next">Next<\/a><a href="\/\?by=domains&amp;page=3#by-domains">Last</);
+	assert.match(first, /href="\/\?by=domains&#38;page=2#by-domains" rel="next">Next<\/a><a href="\/\?by=domains&#38;page=3#by-domains">Last</);
 	const last = (await listed(get, "/?by=-tld&page=3")).table;
-	assert.match(last, /href="\/\?by=-tld#by-tld">First<\/a><a href="\/\?by=-tld&amp;page=2#by-tld" rel="prev">Previous</);
+	assert.match(last, /href="\/\?by=-tld#by-tld">First<\/a><a href="\/\?by=-tld&#38;page=2#by-tld" rel="prev">Previous</);
 	assert.match(last, /<span>Next<\/span><span>Last<\/span>/);
 	// Another heading begins again at the first page.
 	assert.match(last, /href="\/\?by=a13#by-a13"/);
@@ -478,6 +535,7 @@ test("zones we transfer have pages, and the root zone is not a TLD",
 
 	await store.proofs([{ ...proof(Date.parse("2026-12-27T08:00:00Z")),
 	    tld: "." }]);
+	assert.equal(rowOf(await get("/?type=g"), "Root zone"), "");
 	assert.match(await get("/ds/root"), /href="\/ds\/root\/proof\/13-2"/);
 	assert.match(await get("/ds/root/proof/13-2"),
 	    /href="\/ds\/root\/proof\/13-2\/latest\.json"/);
