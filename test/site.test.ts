@@ -122,8 +122,8 @@ test("the front page has every value the draft accepts, however rare",
 	    `class="alg" href="/ds/algorithm/${n}"`)
 	    .matchAll(/<td><(?:a|div)[^>]*>(.*?)<\/(?:a|div)><\/td>/gs)]
 	    .map((m) => m[1]);
-	assert.deepEqual(cells(13), ["100%<small>2 TLDs</small>", "none"]);
-	assert.deepEqual(cells(18), ["50%<small>1 TLD</small>", "none"]);
+	assert.deepEqual(cells(13), ["100%<small>2</small>", "none"]);
+	assert.deepEqual(cells(18), ["50%<small>1</small>", "none"]);
 	assert.deepEqual(cells(19), ["none", "none"]);
 	assert.match(page, /18 Eighteen<\/a>: seen in 1 TLD: <a [^>]*>com<\/a> since 27 December 2026\./);
 	assert.match(page, /19 Nineteen<\/a>: not observed yet\./);
@@ -270,7 +270,7 @@ test("zones we transfer have pages, and the root zone is not a TLD",
 	const all = await get("/");
 	assert.match(all, /The share of all 1,435 TLDs in which we have seen[^]*read the zones of 3 of\s+them/);
 	assert.match(rowOf(all, `class="alg" href="/ds/algorithm/13"`),
-	    />&#60;1%<small>3 TLDs<\/small><\/a>/);
+	    />&#60;1%<small>3<\/small><\/a>/);
 	assert.match(await get("/ds/algorithm/13"),
 	    /Seen in 3 of the 1,435 TLDs, of which we\s+have read 3\./);
 	assert.match(await get("/ds.txt"), /The 3 TLDs whose zones we have read, of\s1,435,/);
