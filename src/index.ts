@@ -20,15 +20,17 @@
  */
 
 /*
- * The Worker. For now it has a cron and nothing else: no address, no
- * pages. It prints counts to its log, for the trial run.
+ * The Worker. Its cron runs the trial, which prints counts to its log.
+ * Its one page says that there is nothing to see yet.
  */
 
 import type { Env } from "./collector.ts";
+import { answer } from "./page.ts";
 
 export { Collector } from "./collector.ts";
 
 export default {
+	fetch: (request) => answer(request),
 	async scheduled(_controller, env) {
 		await env.COLLECTOR.getByName("czds").hour();
 	},

@@ -4,7 +4,8 @@
 	"name": "matuku",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",
-	// No address: there is nothing to visit until the first release.
+	// Its one address is tldparams.org, a custom domain added in the
+	// dashboard, which a deploy leaves alone.
 	"workers_dev": false,
 	"preview_urls": false,
 	"send_metrics": false,

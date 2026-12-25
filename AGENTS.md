@@ -25,12 +25,16 @@ than the evidence shows.
   storage, clock and Container passed in.
 - `src/collector.ts`: the Durable Object that gives it the real ones,
   the only file that imports `cloudflare:workers`; the tests do not load
-  it. `src/index.ts`: the Worker, which has only a cron.
+  it. `src/index.ts`: the Worker.
+- `src/page.ts`: the page at tldparams.org until the first release.
 - `test/`: tests of the TypeScript, on plain Node.js. `tests/`: tests of
   the collector, POSIX sh, TAP, with a stand-in for curl.
 
 ## Rules learnt so far
 
+- The site is tldparams.org, and matuku is the software. The maintainer
+  may add other parameters of TLDs later (25 December 2026), so pages
+  about DS records should leave room for them in their addresses.
 - Nothing from a zone is kept but totals, and no name from one is ever
   printed, stored or logged (decision 0003). CZDS says where to look;
   the DNS is the proof.
