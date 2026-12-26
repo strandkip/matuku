@@ -146,8 +146,8 @@ test("the front page has every value the draft accepts, however rare",
 	assert.deepEqual(cells(18), ["50%<small>1</small>", "none",
 	    "none", "none", "none"]);
 	assert.deepEqual(cells(19), ["none", "none", "none", "none", "none"]);
-	assert.match(page, /18 Eighteen<\/a>: seen in 1 TLD: <a [^>]*>com<\/a> since 27 December 2026\./);
-	assert.match(page, /19 Nineteen<\/a>: not observed yet\./);
+	// The grid says all this, so no list says it again.
+	assert.ok(!page.includes("<h2>Post-quantum algorithms</h2>"));
 	assert.match(page, /signing <b class="warn">MUST NOT<\/b>/);
 });
 

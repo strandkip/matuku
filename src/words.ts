@@ -258,20 +258,6 @@ export function tally(sightings: Sighting[]): Map<string, Tally> {
 	return all;
 }
 
-// The TLDs in which a value has been seen, each with the first day.
-export function seenIn(sightings: Sighting[], v: Value): [string, string][] {
-	const found = new Map<string, string>();
-	for (const s of sightings) {
-		if ((v.which === "algorithms" ? s.algorithm : s.digestType) !==
-		    v.value)
-			continue;
-		const first = found.get(s.tld);
-		if (first === undefined || s.first < first)
-			found.set(s.tld, s.first);
-	}
-	return [...found].sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 :
-	    a[0] < b[0] ? -1 : 1);
-}
 
 export const readTlds = (data: Data): number =>
     data.tlds.filter((t) => t.lastRead !== null).length;

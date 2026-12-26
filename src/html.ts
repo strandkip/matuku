@@ -34,7 +34,7 @@ import { ROOT } from "./transfers.ts";
 import { atTime, CONTACT, count, DRAFT, DRAFT_NAME, fromWhom, invitation,
     inWords, isCurrent, levels, LICENCE, many, METHOD, noData, offerOf,
     offerWords, pairName, pairPath, POST_QUANTUM, PRIVATE_USE, proofPath, PROOFS, readTlds,
-    rough, RULES, said, SEEN, seenIn, share, ruling, seenWords, SOURCE, SOURCES, speakOf, STATED, tally, TERMS,
+    rough, RULES, said, SEEN, share, ruling, seenWords, SOURCE, SOURCES, speakOf, STATED, tally, TERMS,
     whereSaid, whereSeen, why, zoneName, zonePath, zoneState, type Passage } from "./words.ts";
 
 export function esc(s: string): string {
@@ -471,8 +471,6 @@ const short = (v: Value): string =>
     v.name === "Unassigned" || PRIVATE_USE.has(v.value) ? String(v.value) :
     current(v.name).replace(/^GOST R /, "GOST ");
 
-const MOST_NAMED = 8;
-
 export function front(data: Data, view = FIRST_VIEW): string {
 	const read = readTlds(data);
 	const there = data.there;
@@ -486,17 +484,6 @@ export function front(data: Data, view = FIRST_VIEW): string {
 		    many(t.tlds, "TLD")}, first seen on ${inWords(t.first)}">${
 		    esc(share(t.tlds, of))}<small>${count(t.tlds)}</small></a>`;
 	};
-	const quantum = data.registries.accepted("algorithms")
-	    .filter((a) => POST_QUANTUM.has(a.value)).map((a) => {
-		const where = seenIn(data.sightings, a);
-		const names = where.slice(0, MOST_NAMED).map(([tld, first]) =>
-		    `${tldLink(tld)} since ${inWords(first)}`).join(", ");
-		return `<li><a href="${valuePath(a)}">${a.value} ${
-		    esc(a.description)}</a>: ${where.length === 0 ?
-		    "not observed yet." : `seen in ${many(where.length, "TLD")
-		    }: ${names}${where.length > MOST_NAMED ? " and more" : ""
-		    }.`}</li>`;
-	}).join("\n");
 	const last = data.tlds.reduce<string | null>((m, t) =>
 	    t.lastRead !== null && (m === null || t.lastRead > m) ?
 	    t.lastRead : m, null);
@@ -514,12 +501,6 @@ them, so the true share may be higher.`} Darker is more. Every
 value that the ${RULES_LINK} would have registries accept is
 here, however rare, and so is every other that we have seen. Last read on ${inWords(last!)}.</p>
 ${grid(data, cell)}
-</section>
-<section>
-<h2>Post-quantum algorithms</h2>
-<ul>
-${quantum}
-</ul>
 </section>
 <section id="tlds">
 <h2>TLD by TLD</h2>
