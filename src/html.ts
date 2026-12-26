@@ -427,11 +427,9 @@ function dots(data: Data, asked: View): string {
 		return `<tr><th scope="row">${tldLink(t.tld)}</th><td class="n">${
 		    t.delegations === null ? "" : count(t.delegations)}${columns.map(
 		    ([v]) => {
-			const m = mark(set?.has(v.which + v.value) ?? false,
-			    said.get(t.tld)?.get(v.which + v.value), empty);
-			// One that would be denied is not missed.
-			return !isDenied(v) ? `<td>${m}` :
-			    `<td class="denied">${m === NO_DOT ? "" : m}`;
+			return `<td${isDenied(v) ? ` class="denied"` : ""}>${
+			    mark(set?.has(v.which + v.value) ?? false,
+			    said.get(t.tld)?.get(v.which + v.value), empty)}`;
 		    }).join("")}</tr>`;
 	}).join("\n");
 	if (sorted.length === 0)
@@ -478,7 +476,7 @@ export function front(data: Data, view = FIRST_VIEW): string {
 	const cell = (a: Value, d: Value) => {
 		const t = all.get(`${a.value}-${d.value}`);
 		const no = isDenied(a, d);
-		return t === undefined ? no ? "" : NONE : `<a class="cell ${
+		return t === undefined ? NONE : `<a class="cell ${
 		    no ? "denied " : ""}${shade(t.tlds, of)}" href="${valuePath(a)}" title="${
 		    many(t.tlds, "TLD")}, first seen on ${inWords(t.first)}">${
 		    esc(share(t.tlds, of))}<small>${count(t.tlds)}</small></a>`;
@@ -563,7 +561,7 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 		const s = found.get(k);
 		const no = isDenied(a, d);
 		if (s === undefined)
-			return no ? "" : t.lastRead === null ? GAP : NOT_OBSERVED;
+			return t.lastRead === null ? GAP : NOT_OBSERVED;
 		const inside = isCurrent(s, t) ?
 		    `Seen<small>${rough(s.delegations)}</small>` :
 		    `Seen<small class="full">until ${inWords(s.last)}</small>`;

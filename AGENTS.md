@@ -112,8 +112,8 @@ than the evidence shows.
 - What the draft would deny is shown too, wherever it is seen: as a last group
   of rows and columns, in amber, headed "Would be denied" (Joe, 26 December
   2026). It is not called deprecated: SHA-1 is not, for validation, and some of
-  the values were never assigned. One that is not seen is left blank, since
-  that is no gap. Prefer a clear visualisation to a folded section, but not a
+  the values were never assigned. One that is not seen says so, as any other
+  does: left blank, it looked like a mistake. Prefer a clear visualisation to a folded section, but not a
   wall of numbers.
 - Cloudflare will not start a Container with an environment variable of
   more than 16,000 octets, so the zones go in several.

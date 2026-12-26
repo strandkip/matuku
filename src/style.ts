@@ -79,7 +79,8 @@ button { padding: 0 20px; border: 0; font-weight: 600; color: #fff;
 .title p { font-size: 18px; color: var(--dim); max-width: 60ch }
 .pair { display: flex; flex-wrap: wrap; align-items: baseline;
   justify-content: space-between; gap: 4px 24px }
-.wide { overflow-x: auto }
+/* Relative, so that words out of sight in it do not widen the page. */
+.wide { position: relative; overflow-x: auto }
 table { border-collapse: separate; border-spacing: 0; width: 100% }
 .grid { table-layout: fixed }
 .grid th { font-weight: 400; padding: 0 4px 8px 0; text-align: center;

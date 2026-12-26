@@ -138,9 +138,11 @@ test("the front page has every value the draft accepts, however rare",
 	    `class="alg" href="/ds/algorithm/${n}"`)
 	    .matchAll(/<td><(?:a|div)[^>]*>(.*?)<\/(?:a|div)><\/td>/gs)]
 	    .map((m) => m[1]);
-	assert.deepEqual(cells(13), ["100%<small>2</small>", "none"]);
-	assert.deepEqual(cells(18), ["50%<small>1</small>", "none"]);
-	assert.deepEqual(cells(19), ["none", "none"]);
+	assert.deepEqual(cells(13), ["100%<small>2</small>", "none",
+	    "none"]);
+	assert.deepEqual(cells(18), ["50%<small>1</small>", "none",
+	    "none"]);
+	assert.deepEqual(cells(19), ["none", "none", "none"]);
 	assert.match(page, /18 Eighteen<\/a>: seen in 1 TLD: <a [^>]*>com<\/a> since 27 December 2026\./);
 	assert.match(page, /19 Nineteen<\/a>: not observed yet\./);
 	assert.match(page, /signing <b class="warn">MUST NOT<\/b>/);
@@ -158,15 +160,17 @@ test("what the draft would deny is there, marked, where it is seen",
 	    ["2", "4", "1"]);
 	const row = (page: string, n: number) => rowOf(page.slice(
 	    page.indexOf('<table class="grid')), `href="/ds/algorithm/${n}"`);
-	// Its own row and column, amber; the pairs not seen are blank.
-	assert.match(row(front, 1), /<td><\/td><td><\/td><td><a class="cell denied s4"[^>]*>50%<small>1</);
-	assert.match(row(front, 13), /none<\/div><\/td><td><\/td>/);
+	// Its own row and column, amber; the pairs not seen say so.
+	assert.match(row(front, 1), /none<\/div><\/td><td>[^]*none<\/div><\/td><td><a class="cell denied s4"[^>]*>50%<small>1</);
+	assert.match(row(front, 13), /(<td><div class="cell none">none<\/div><\/td>){2}<\/tr>/);
+	assert.doesNotMatch(grid, /<td><\/td>/);
 	assert.doesNotMatch(row(front, 13), /denied/);
 	assert.match(front, /would have\s+registries deny these/);
 	// None of it is folded away.
 	assert.doesNotMatch(front, /<summary>Seen, but/);
 
 	const com = await get("/ds/tld/com");
+	assert.doesNotMatch(com, /<td><\/td>/);
 	assert.match(row(com, 1), /<a class="cell denied s6"[^>]*>Seen<small>3</);
 	// One that has none says nothing of any.
 	const museum = await get("/ds/tld/museum");
@@ -176,7 +180,7 @@ test("what the draft would deny is there, marked, where it is seen",
 	assert.match(table, /<tr class="over"><td><td><th\s+scope="colgroup" colspan="8">Would be accepted<[^]*colspan="2" class="denied">Would be denied</);
 	assert.match(table, /id="by-a1"[^]*id="by-d1"/);
 	assert.match(rowOf(table, ">com<"), /<td class="denied"><i>seen<\/i><td class="denied"><i>seen<\/i><\/tr>/);
-	assert.match(rowOf(table, ">museum<"), /<td class="denied"><td class="denied"><\/tr>/);
+	assert.match(rowOf(table, ">museum<"), /(<td class="denied"><b>not observed<\/b>){2}<\/tr>/);
 	assert.match(rowOf(table, ">org<"), /<td class="denied"><span class="gap"/);
 	// An accepted algorithm with a denied digest type is denied too.
 	await store.readings("2026-12-27", parseResults(report("museum", {})
