@@ -37,7 +37,7 @@ import { FILE, render } from "../tools/art.ts";
 import { manyTlds, database, iana, MemoryBucket, report } from "./helpers.ts";
 
 // Made-up registries: algorithms 5, 8, 13, 18, 19 and 253 are to be accepted, and
-// digest types 2 and 4.
+// digest types 2 and 4: not 253 and 254, which are for private use.
 function registry(accept: Record<number, string>, denied: string): Registry {
 	const entry = (n: number): Entry => ({ from: n, to: n,
 	    description: accept[n] ?? "Unassigned",
@@ -82,10 +82,13 @@ async function make(options: { empty?: boolean; unread?: boolean;
 	    1);
 	await store.registry("algorithms", "new", registry({ 5: "Five",
 	    8: "Eight", 13: "Thirteen", 18: "Eighteen", 19: "Nineteen",
-	    253: "Private" },
+	    253: "Private", 254: "Private too" },
 	    "must-not-validate"), 2);
-	await store.registry("digests", "new", registry({ 2: "Two", 4: "Four" },
-	    "must-not-delegate"), 2);
+	await store.registry("digests", "new", { ...registry({ 2: "Two", 4: "Four" },
+	    "must-not-delegate"), entries: registry({ 2: "Two", 4: "Four" },
+	    "must-not-delegate").entries.map((e) => e.from !== 253 &&
+		e.from !== 254 ? e : { ...e,
+		description: "Reserved for Private Use" }) }, 2);
 	if (options.unread)
 		return made;
 	const only = (zone: string, pairs: string, changes = {}) =>
@@ -132,15 +135,17 @@ test("the front page has every value the draft accepts, however rare",
 	    /class="alg" href="\/ds\/algorithm\/(\d+)"/g)].map((m) => m[1]);
 	// The post-quantum ones first.
 	// What would be denied comes last, and only what has been seen.
-	assert.deepEqual(heads, ["18", "19", "5", "8", "13", "253", "1"]);
-	assert.match(page, /colspan="4">Post-Quantum Algorithms<[^]*algorithm\/19"[^]*colspan="4">Traditional Algorithms<[^]*algorithm\/13"[^]*colspan="4">Private-Use Algorithms<[^]*algorithm\/253"/);
+	assert.deepEqual(heads, ["18", "19", "5", "8", "13", "253", "254", "1"]);
+	assert.match(page, /colspan="6">Post-Quantum Algorithms<[^]*algorithm\/19"[^]*colspan="6">Traditional Algorithms<[^]*algorithm\/13"[^]*colspan="6">Private-Use Algorithms<[^]*algorithm\/253"/);
 	const cells = (n: number) => [...rowOf(page,
 	    `class="alg" href="/ds/algorithm/${n}"`)
 	    .matchAll(/<td><(?:a|div)[^>]*>(.*?)<\/(?:a|div)><\/td>/gs)]
 	    .map((m) => m[1]);
-	assert.deepEqual(cells(13), ["100%<small>2</small>", "none"]);
-	assert.deepEqual(cells(18), ["50%<small>1</small>", "none"]);
-	assert.deepEqual(cells(19), ["none", "none"]);
+	assert.deepEqual(cells(13), ["100%<small>2</small>", "none",
+	    "none", "none", "none"]);
+	assert.deepEqual(cells(18), ["50%<small>1</small>", "none",
+	    "none", "none", "none"]);
+	assert.deepEqual(cells(19), ["none", "none", "none", "none", "none"]);
 	assert.match(page, /18 Eighteen<\/a>: seen in 1 TLD: <a [^>]*>com<\/a> since 27 December 2026\./);
 	assert.match(page, /19 Nineteen<\/a>: not observed yet\./);
 	assert.match(page, /signing <b class="warn">MUST NOT<\/b>/);
@@ -152,31 +157,39 @@ test("what the draft would deny is there, marked, where it is seen",
 	const front = await get("/");
 	const grid = front.slice(front.indexOf('<table class="grid'),
 	    front.indexOf("</table>"));
-	assert.match(grid, /colspan="2" class="over">Would be accepted<[^]*colspan="1" class="over denied">Would be denied</);
+	assert.match(grid, /colspan="2" class="over">Would be accepted<[^]*colspan="3" class="over denied">Would be denied</);
 	assert.deepEqual([...grid.slice(0, grid.indexOf("</thead>"))
 	    .matchAll(/href="\/ds\/digest\/(\d+)"/g)].map((m) => m[1]),
-	    ["2", "4", "1"]);
+	    ["2", "4", "1", "253", "254"]);
+	assert.match(grid, /<strong>254<\/strong><br>Private Use</);
 	const row = (page: string, n: number) => rowOf(page.slice(
 	    page.indexOf('<table class="grid')), `href="/ds/algorithm/${n}"`);
-	// Its own row and column, amber; the pairs not seen are blank.
-	assert.match(row(front, 1), /<td><\/td><td><\/td><td><a class="cell denied s4"[^>]*>50%<small>1</);
-	assert.match(row(front, 13), /none<\/div><\/td><td><\/td>/);
+	// Its own row and column, amber; the pairs not seen say so.
+	assert.match(row(front, 1), /none<\/div><\/td><td>[^]*none<\/div><\/td><td><a class="cell denied s4"[^>]*>50%<small>1</);
+	assert.match(row(front, 13), /(<td><div class="cell none">none<\/div><\/td>){4}<\/tr>/);
+	assert.doesNotMatch(grid, /<td><\/td>/);
 	assert.doesNotMatch(row(front, 13), /denied/);
 	assert.match(front, /would have\s+registries deny these/);
 	// None of it is folded away.
 	assert.doesNotMatch(front, /<summary>Seen, but/);
 
 	const com = await get("/ds/tld/com");
+	assert.doesNotMatch(com, /<td><\/td>/);
 	assert.match(row(com, 1), /<a class="cell denied s6"[^>]*>Seen<small>3</);
-	// One that has none says nothing of any.
+	// One that has none has only those for private use.
 	const museum = await get("/ds/tld/museum");
-	assert.doesNotMatch(museum, /ould be denied|registries deny/);
+	assert.deepEqual([...museum.matchAll(
+	    /<th scope="col"><a href="\/ds\/digest\/(\d+)"/g)].map((m) => m[1]),
+	    ["2", "4", "253", "254"]);
+	// Without its zone there is no information on these either.
+	assert.match(row(await get("/ds/tld/org"), 13),
+	    /(<td><span class="gap"[^>]*><\/span><\/td>){4}<\/tr>/);
 
 	const { table } = await listed(get, "/");
-	assert.match(table, /<tr class="over"><td><td><th\s+scope="colgroup" colspan="8">Would be accepted<[^]*colspan="2" class="denied">Would be denied</);
-	assert.match(table, /id="by-a1"[^]*id="by-d1"/);
-	assert.match(rowOf(table, ">com<"), /<td class="denied"><i>seen<\/i><td class="denied"><i>seen<\/i><\/tr>/);
-	assert.match(rowOf(table, ">museum<"), /<td class="denied"><td class="denied"><\/tr>/);
+	assert.match(table, /<tr class="over"><td><td><th\s+scope="colgroup" colspan="9">Would be accepted<[^]*colspan="4" class="denied">Would be denied</);
+	assert.match(table, /id="by-a1"[^]*id="by-d1"[^]*id="by-d253"[^>]*><a [^>]*>253<[^]*id="by-d254"/);
+	assert.match(rowOf(table, ">com<"), /<td class="denied"><i>seen<\/i><td class="denied"><i>seen<\/i>(<td class="denied"><b>not observed<\/b>){2}<\/tr>/);
+	assert.match(rowOf(table, ">museum<"), /(<td class="denied"><b>not observed<\/b>){4}<\/tr>/);
 	assert.match(rowOf(table, ">org<"), /<td class="denied"><span class="gap"/);
 	// An accepted algorithm with a denied digest type is denied too.
 	await store.readings("2026-12-27", parseResults(report("museum", {})
@@ -510,9 +523,11 @@ test("text and JSON say the same", async () => {
 	const front = await get("/ds.txt");
 	assert.match(front, /^13 +N<13> +2 +N<2> +2 +2026-12-26 +accept$/m);
 	assert.match(front, /^1 .* 1 +2026-12-27 +deny: algorithm 1 /m);
-	assert.match(front, /not observed anywhere:\n  algorithm 5 N<5>\n  algorithm 19 N<19>\n  algorithm 253 N<253>\n  digest type 4/);
+	assert.match(front, /not observed anywhere:\n  algorithm 5 N<5>\n  algorithm 19 N<19>\n  algorithm 253 N<253>\n  algorithm 254 N<254>\n  digest type 4/);
 	const json = JSON.parse(await get("/ds.json"));
 	assert.equal(json.tldsRead, 2);
+	assert.deepEqual(json.digestTypes.map((d: any) => d.value),
+	    [1, 2, 4, 253, 254]);
 	assert.deepEqual(json.pairs.find((p: any) => p.algorithm === 1),
 	    { algorithm: 1, digestType: 1, tlds: 1, first: DAYS[1],
 	    proposed: "deny" });
