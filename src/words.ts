@@ -40,7 +40,8 @@ export const LICENCE = "https://creativecommons.org/licenses/by/4.0/";
 // say which they are.
 export const POST_QUANTUM = new Set([18, 19]);
 // PRIVATEDNS and PRIVATEOID (RFC 4034, appendix A.1.1), which could be of
-// either kind.
+// either kind. The same two numbers are for private use as digest types (RFC
+// 9904).
 export const PRIVATE_USE = new Set([253, 254]);
 
 const MONTHS = ["January", "February", "March", "April", "May", "June",

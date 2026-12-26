@@ -86,7 +86,7 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
 .grid th { font-weight: 400; padding: 0 4px 8px 0; text-align: center;
   vertical-align: bottom; line-height: 1.3 }
 .name { width: 37% }
-.broad .name { width: 21% }
+.broad .name { width: 20% }
 .grid .corner, .grid tbody th { text-align: left; padding-right: 12px }
 .grid .corner { font-size: 14px; color: var(--dim) }
 .over { font-size: 14px }
@@ -95,7 +95,6 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
 .broad .over, .dots .over th, .grid .warn { white-space: nowrap }
 .grid thead .denied, .grid .denied th[colspan], .dots .over .denied { color: #7a4706 }
 .broad thead th { font-size: 14px; overflow-wrap: anywhere }
-.broad thead small { font-size: 12px }
 .after { margin: 12px 0 0 }
 .amber { display: inline-block; width: 14px; height: 14px; margin-right: 8px;
   border-radius: 3px; vertical-align: -2px; background: #eec27a;
@@ -114,6 +113,10 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
 .alg small, .grid thead small { display: block; font-size: 13px;
   color: var(--dim) }
 .alg small .warn, .grid thead small .warn { color: var(--warn) }
+.broad .alg span { font-size: 14px }
+.broad .alg small { font-size: 12px }
+.broad thead tr small { font-size: 11px; margin: 0 -4px;
+  letter-spacing: -0.02em }
 .cell { display: flex; flex-direction: column; align-items: center;
   justify-content: center; min-height: 48px; border-radius: 4px;
   font-size: 18px; font-weight: 600; line-height: 1.25; text-align: center;
@@ -140,9 +143,10 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
 .lines .num { text-align: right; font-variant-numeric: tabular-nums }
 .dots { table-layout: fixed }
 .dots col { width: 27px }
-.dots .d { width: 39px }
-.dots .name { width: 126px }
-.dots .size { width: 108px }
+.dots .d { width: 38px }
+.dots .d.bare { width: 27px }
+.dots .name { width: 112px }
+.dots .size { width: 105px }
 .dots th, .dots td { padding: 0 2px; height: 44px; text-align: center;
   vertical-align: middle }
 .dots thead th { height: auto; padding: 0; font-weight: 600;
@@ -200,6 +204,7 @@ nav p { padding: 0 8px; font-variant-numeric: tabular-nums }
 .dots .d { background: var(--pale) }
 .dots .pq { background: #eff4e8 }
 .dots col.denied { background: var(--amber) }
+.dots col.d.denied { background: #fbecd0 }
 .dots .denied i, .key .denied i { background: #c47a12 }
 .dots .denied u, .dots .denied s { border-color: #c47a12 }
 .dash, .gap, .dots i, .dots b, .key i, .key b { display: inline-block;
@@ -253,6 +258,7 @@ footer p { margin-top: 12px; max-width: 76ch }
   .dots .name { width: 112px }
   .dots col { width: 40px }
   .dots .d { width: 56px }
+  .dots .d.bare { width: 40px }
   .broad { min-width: 640px }
   .broad .name { width: 128px }
   .broad tbody th:not([colspan]), .broad .corner { position: sticky; left: 0;

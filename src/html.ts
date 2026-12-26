@@ -137,16 +137,19 @@ const breakable = (v: Value): string =>
     esc(v.name).replace(/([a-z]\d+)(SHA\d)/i, "$1<wbr>$2");
 
 // Those of the denied values that are among these sightings. There is no end of
-// values never assigned, so one has a place only where it is seen.
+// values never assigned, so one has a place only where it is seen. The digest
+// types for private use have one always, as the algorithms do (Joe, 26
+// December 2026).
 function deniedIn(data: Data, sightings: Sighting[], which: Which): Value[] {
-	return [...new Set(sightings.map((s) =>
-	    which === "algorithms" ? s.algorithm : s.digestType))]
+	return [...new Set([...PRIVATE_USE, ...sightings.map((s) =>
+	    which === "algorithms" ? s.algorithm : s.digestType)])]
 	    .sort((a, b) => a - b).map((n) => data.registries.value(which, n))
 	    .filter((v) => v.deny.length > 0);
 }
 
-// IANA has the word in a digest type's name, and its levels say the rest.
-const current = (name: string): string => name.replace(/ \(DEPRECATED\)$/, "");
+// A digest type's name without what its place and its levels say.
+const current = (name: string): string => name.replace(/ \(DEPRECATED\)$/, "")
+    .replace(/^Reserved for (?=Private)/, "");
 
 // Algorithms down, digest types across: every value that the proposed
 // rules would accept, the post-quantum algorithms first and the private-use
@@ -352,8 +355,9 @@ function dots(data: Data, asked: View): string {
 	const sightings = [...data.root?.sightings ?? [], ...data.sightings];
 	for (const which of ["algorithms", "digests"] as const)
 		columns.push(...deniedIn(data, sightings, which)
-		    .map((v) => [v, which === "digests" ? "d denied" : "denied"] as
-			[Value, string]));
+		    .map((v) => [v, which === "algorithms" ? "denied" :
+			short(v) === String(v.value) ? "d bare denied" :
+			"d denied"] as [Value, string]));
 	const seen = new Map<string, Set<string>>();
 	for (const s of sightings) {
 		let set = seen.get(s.tld);
@@ -463,7 +467,8 @@ ${rows}
 }
 
 // A digest type's name, short enough for a narrow column.
-const short = (v: Value): string => v.name === "Unassigned" ? String(v.value) :
+const short = (v: Value): string => 
+    v.name === "Unassigned" || PRIVATE_USE.has(v.value) ? String(v.value) :
     current(v.name).replace(/^GOST R /, "GOST ");
 
 const MOST_NAMED = 8;

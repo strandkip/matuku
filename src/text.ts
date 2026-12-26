@@ -27,7 +27,8 @@ import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
 import { atTime, CONTACT, count, DRAFT, fromWhom, invitation, inWords, kindOf,
-    levels, LICENCE, many, METHOD, noData, offerOf, offerWords, pairName, proofPath, readTlds, said,
+    levels, LICENCE, many, METHOD, noData, offerOf, offerWords, pairName, PRIVATE_USE,
+    proofPath, readTlds, said,
     SITE, speakOf, tally, whereSaid, why, zoneName, zonePath, zoneState } from "./words.ts";
 
 // Columns lined up, the first to the left and the others too, with no
@@ -195,7 +196,7 @@ export function frontJson(data: Data): unknown {
 	const { registries } = data;
 	const seen = (which: Value["which"]) => {
 		const values = new Set([...registries.accepted(which)
-		    .map((v) => v.value), ...data.sightings.map((s) =>
+		    .map((v) => v.value), ...PRIVATE_USE, ...data.sightings.map((s) =>
 			which === "algorithms" ? s.algorithm : s.digestType)]);
 		return [...values].sort((a, b) => a - b)
 		    .map((v) => valueJson(registries.value(which, v)));
