@@ -242,7 +242,9 @@ footer p { margin-top: 12px; max-width: 76ch }
   body { padding: 0 16px 32px }
   .front h1 { font-size: 34px }
   .front .brand p { font-size: 16px }
-  .front .brand img { width: 96px; height: 96px }
+  /* The words are the taller here, so the gull starts where they do. */
+  .front .brand { align-items: flex-start }
+  .front .brand img { width: 96px; height: 96px; margin-top: 6px }
   .alg { flex-direction: column; align-items: flex-start;
     justify-content: center; gap: 0 }
   .alg span { font-size: 13px; line-height: 1.2 }
