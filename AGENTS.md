@@ -140,7 +140,11 @@ than the evidence shows.
 - The format of CZDS's files comes from older registry agreements: one
   record a line, every field present, the SOA first and again last. The
   trial (25 December 2026) found museum and com both so, so a zone
-  without its second SOA has not been read whole.
+  without its second SOA has not been read whole. .gov's failed so on its
+  first two days, so a zone that does now says how it ends: the type of its
+  last record, how many SOAs it has and how many lines come after the last.
+  No key that `zone.awk` prints may end in `_soa` but first_soa and last_soa,
+  since `collect` counts those.
 - The trial's measurements: CZDS offered 1,035 zones. com was 5.3 GB
   compressed and 28.1 GB unpacked, 455 million lines, and took 24
   minutes and 374 seconds of CPU on a `basic` instance: the quarter of a

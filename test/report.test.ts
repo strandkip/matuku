@@ -58,7 +58,22 @@ test("a zone counts as read only if all of it was", () => {
 	const why = (changes: Record<string, string>) =>
 	    unread(parseResults(report("com", changes)).reports[0]!);
 	assert.equal(why({}), null);
-	assert.match(why({ last_soa: "0" })!, /does not end/);
+	assert.equal(why({ last_soa: "0" }),
+	    "the file does not end with the zone's SOA");
+	const cut = { last_soa: "0", soas: "1", lines_after: "16" };
+	for (const [last, words] of [["RRSIG", "a record of type RRSIG"],
+	    ["empty", "an empty line"], ["comment", "a comment"],
+	    ["odd", "a line that is not a whole record"]] as const)
+		assert.equal(why({ ...cut, last }), "the file does not end with " +
+		    `the zone's SOA, but with ${words}: it has 1 SOA in 17 ` +
+		    "lines, the last with 16 lines after it");
+	assert.equal(why({ last_soa: "0", last: "SOA", soas: "2",
+	    lines_after: "0", last_serial: "2026122501" }), "the file does not " +
+	    "end with the zone's SOA, but with an SOA whose serial is " +
+	    "2026122501 and not 2026122500");
+	// Anything that could be a name is dropped.
+	assert.equal(why({ ...cut, last: "secret.example." }),
+	    "the file does not end with the zone's SOA");
 	assert.match(why({ curl: "22", http: "404" })!, /curl 22, HTTP 404/);
 	assert.match(why({ gzip: "1" })!, /did not unpack/);
 	assert.match(why({ awk: "2" })!, /could not be counted/);

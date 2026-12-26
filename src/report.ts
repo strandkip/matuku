@@ -43,6 +43,9 @@ export interface Report {
 	zone: string;
 	numbers: Record<string, number>;
 	modified: string | null;
+	// What the last line is, if it is not the zone's SOA: a record's type in
+	// capitals, or "empty", "comment" or "odd". Never what the line says.
+	last: string | null;
 	pairs: Pair[];
 	candidates: Candidates[];
 }
@@ -58,7 +61,9 @@ export interface Results {
 const NUMBERS = new Set(["curl", "gzip", "awk", "http", "fetched", "seconds",
     "kdig",
     "lines", "bytes", "odd_lines", "odd_ds", "descents", "first_soa", "started",
-    "last_soa", "serial", "delegations", "signed"]);
+    "last_soa", "serial", "delegations", "signed", "soas", "lines_after",
+    "last_serial"]);
+const LAST = /^(empty|comment|odd|[A-Z0-9]{1,16})$/;
 
 export function parseResults(text: string): Results {
 	const results: Results = { reports: [], cpu: null, done: false,
@@ -70,7 +75,7 @@ export function parseResults(text: string): Results {
 		const value = values[0] ?? "";
 		if (key === "zone") {
 			report = { zone: value, numbers: {}, modified: null,
-			    pairs: [], candidates: [] };
+			    last: null, pairs: [], candidates: [] };
 		} else if (key === "done") {
 			results.done = true;
 		} else if (key === "cpu") {
@@ -85,6 +90,8 @@ export function parseResults(text: string): Results {
 			report = null;
 		} else if (key === "modified") {
 			report.modified = value === "" ? null : value;
+		} else if (key === "last") {
+			report.last = LAST.test(value) ? value : null;
 		} else if (key === "pair") {
 			const [algorithm, digestType, delegations] =
 			    values.map(Number);
@@ -128,6 +135,23 @@ export function unread(report: Report): string | null {
 	if (n.first_soa !== 1)
 		return "the file does not begin with the zone's SOA";
 	if (n.last_soa !== 1)
-		return "the file does not end with the zone's SOA";
+		return `the file does not end with the zone's SOA${ending(report)}`;
 	return null;
+}
+
+// How a file ends that does not end as it should, with no name from it: what
+// to tell whoever makes it.
+function ending({ last, numbers: n }: Report): string {
+	const plural = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
+	if (last === null || n.lines === 1)
+		return "";
+	if (n.last_serial !== undefined)
+		return `, but with an SOA whose serial is ${n.last_serial
+		    } and not ${n.serial}`;
+	return `, but with ${last === "empty" ? "an empty line" :
+	    last === "comment" ? "a comment" :
+	    last === "odd" ? "a line that is not a whole record" :
+	    `a record of type ${last}`}: it has ${plural(n.soas ?? 0, "SOA")
+	    } in ${plural(n.lines ?? 0, "line")}, the last with ${
+	    plural(n.lines_after ?? 0, "line")} after it`;
 }

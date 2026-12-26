@@ -216,7 +216,7 @@ test("a name outside the TLD is never asked about", async () => {
 
 const asReport = (zone: string, candidates: Candidates[],
     numbers: Record<string, number> = {}): Report => ({ zone, candidates,
-	modified: null, pairs: [], numbers: { curl: 0, gzip: 0, awk: 0,
+	modified: null, last: null, pairs: [], numbers: { curl: 0, gzip: 0, awk: 0,
 	first_soa: 1, last_soa: 1, ...numbers } });
 
 test("the first proof and the latest are kept, and no other name",

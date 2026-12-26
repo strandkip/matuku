@@ -41,7 +41,11 @@
 # zone's own name, at the top and perhaps the end, is left out).
 # first_soa and last_soa say whether the first and last lines are the
 # zone's own SOA, with the same serial; a file cut short has no last
-# one, if the registry puts one there.
+# one, if the registry puts one there. For a file that ends some other way,
+# last is what its last line is: a record's type, or "empty", "comment" or
+# "odd"; soas is how many SOAs of the zone's own the file has; lines_after is
+# how many lines come after the last of them; and last_serial is its serial,
+# if it is the last line and that is not the first one's.
 
 function isoctet(s)
 {
@@ -65,6 +69,7 @@ BEGIN {
 
 NF < 5 || ($3 != "IN" && $3 != "in") || $2 !~ /^[0-9]+$/ {
 	odd_lines++
+	type = NF == 0 ? "empty" : $1 ~ /^;/ ? "comment" : "odd"
 	next
 }
 
@@ -115,11 +120,15 @@ type == "DS" || type == "ds" {
 type == "SOA" || type == "soa" {
 	if (tolower(owner) != apex)
 		next
+	soas++
+	soa_at = NR
 	if (NR == 1) {
 		first_soa = 1
 		serial = $7
 	} else if ($7 == serial)
 		last_is_soa = 1
+	else
+		last_serial = $7
 }
 
 END {
@@ -133,6 +142,16 @@ END {
 	printf "last_soa\t%d\n", last_is_soa
 	if (serial ~ /^[0-9]+$/)
 		printf "serial\t%s\n", serial
+	if (NR > 0 && !last_is_soa) {
+		if (type !~ /^(empty|comment|odd)$/)
+			type = type ~ /^[A-Za-z0-9]+$/ ? toupper(type) : "odd"
+		printf "last\t%s\n", type
+		printf "soas\t%.0f\n", soas
+		if (soas > 0)
+			printf "lines_after\t%.0f\n", NR - soa_at
+		if (soa_at == NR && last_serial ~ /^[0-9]+$/)
+			printf "last_serial\t%s\n", last_serial
+	}
 	printf "delegations\t%.0f\n", delegations
 	printf "signed\t%.0f\n", signed
 	for (pair in count) {
