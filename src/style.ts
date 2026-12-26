@@ -235,6 +235,7 @@ details { border-bottom: 1px solid var(--line) }
 summary { cursor: pointer; padding: 12px 0; font-weight: 600 }
 details > p, .prose p { padding-bottom: 16px; max-width: 68ch;
   color: var(--dim) }
+details > h3 { margin: 8px 0 4px; font-size: 16px; line-height: 1.3 }
 details > .wide { padding-bottom: 16px }
 .prose h2 { margin: 24px 0 4px }
 pre { overflow-x: auto; margin: 12px 0; padding: 12px 16px; border-radius: 6px;
