@@ -257,4 +257,18 @@ export async function proofsOf(db: D1Database, tld: string):
 	    .bind(tld).all<ProofRow>()).results;
 }
 
+// The proofs of one pair, by TLD.
+export async function proofsOfPair(db: D1Database, p: Pair):
+    Promise<Map<string, ProofRow>> {
+	const rows = (await db.prepare(`
+		SELECT tld, algorithm, digest_type AS digestType,
+		    first_at AS firstAt, first_verdict AS firstVerdict,
+		    last_at AS lastAt, last_server AS lastServer,
+		    last_verdict AS lastVerdict
+		FROM proofs WHERE algorithm = ? AND digest_type = ?`)
+	    .bind(p.algorithm, p.digestType)
+	    .all<ProofRow & { tld: string }>()).results;
+	return new Map(rows.map(({ tld, ...row }) => [tld, row]));
+}
+
 export const key = (p: Pair): string => `${p.algorithm}-${p.digestType}`;

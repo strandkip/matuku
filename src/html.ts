@@ -33,9 +33,9 @@ import { STYLE } from "./style.ts";
 import { ROOT } from "./transfers.ts";
 import { atTime, CONTACT, count, DRAFT, DRAFT_NAME, fromWhom, invitation,
     inWords, isCurrent, levels, LICENCE, many, METHOD, noData, offerOf,
-    offerWords, pairName, POST_QUANTUM, PRIVATE_USE, proofPath, PROOFS, readTlds,
-    rough, RULES, said, SEEN, seenIn, share, SOURCE, SOURCES, speakOf, STATED, tally, TERMS,
-    whereSaid, why, zoneName, zonePath, zoneState, type Passage } from "./words.ts";
+    offerWords, pairName, pairPath, POST_QUANTUM, PRIVATE_USE, proofPath, PROOFS, readTlds,
+    rough, RULES, said, SEEN, seenIn, share, ruling, seenWords, SOURCE, SOURCES, speakOf, STATED, tally, TERMS,
+    whereSaid, whereSeen, why, zoneName, zonePath, zoneState, type Passage } from "./words.ts";
 
 export function esc(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -482,7 +482,7 @@ export function front(data: Data, view = FIRST_VIEW): string {
 		const t = all.get(`${a.value}-${d.value}`);
 		const no = isDenied(a, d);
 		return t === undefined ? NONE : `<a class="cell ${
-		    no ? "denied " : ""}${shade(t.tlds, of)}" href="${valuePath(a)}" title="${
+		    no ? "denied " : ""}${shade(t.tlds, of)}" href="${pairPath(t)}" title="${
 		    many(t.tlds, "TLD")}, first seen on ${inWords(t.first)}">${
 		    esc(share(t.tlds, of))}<small>${count(t.tlds)}</small></a>`;
 	};
@@ -557,6 +557,18 @@ ${chips("Algorithms", values.algorithms, c)}${
 	    `<p>${esc(s.translation)} (Our translation.)</p>`}</blockquote>`;
 }
 
+// The columns that say when a pair was seen in a zone, and the proof.
+const EVIDENCE = `<th scope="col">First seen</th><th scope="col">Last seen</th><th
+scope="col" class="num">Delegations then</th><th scope="col">Signed answer from
+the DNS</th>`;
+const evidenceOf = (s: Sighting, p: ProofRow | undefined): string =>
+    `<td>${inWords(s.first)}</td><td>${inWords(s.last)
+    }</td><td class="num">${count(s.delegations)}</td><td>${
+    p === undefined ? "No proof yet" :
+    `<a href="${esc(proofPath(s.tld, key(s)))}">Proof</a> of ${
+	inWords(new Date(p.lastAt).toISOString().slice(0, 10))
+	}${p.lastVerdict === "valid" ? "" : ", unsupported"}`}</td>`;
+
 export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	const found = new Map(data.sightings.map((s) => [key(s), s]));
 	const proved = new Map(proofs.map((p) => [key(p), p]));
@@ -580,16 +592,11 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	    new Set(data.sightings.map(f)).size;
 	const evidence = data.sightings.map((s) => {
 		const p = proved.get(key(s));
-		return `<tr id="p${key(s)}"><th scope="row">${esc(pairName(
+		return `<tr id="p${key(s)}"><th scope="row"><a href="${
+		    pairPath(s)}">${esc(pairName(
 		    registries.value("algorithms", s.algorithm),
-		    registries.value("digests", s.digestType)))}</th><td>${
-		    inWords(s.first)}</td><td>${inWords(s.last)
-		    }</td><td class="num">${count(s.delegations)}</td><td>${
-		    p === undefined ? "No proof yet" :
-		    `<a href="${esc(proofPath(t.tld, key(s)))}">Proof</a> of ${
-			inWords(new Date(p.lastAt).toISOString().slice(0, 10))
-			}${p.lastVerdict === "valid" ? "" : ", unsupported"}`
-		    }</td></tr>`;
+		    registries.value("digests", s.digestType)))}</a></th>${
+		    evidenceOf(s, p)}</tr>`;
 	}).join("\n");
 	const stated = data.statements.length === 0 ? "" : `<section class="said">
 <h2>What the registry says</h2>
@@ -621,13 +628,42 @@ ${grid(data, cell)}
 `}${noData(t) ? "" : stated}${data.sightings.length === 0 ? "" : `<section>
 <h2>Evidence</h2>
 <div class="wide"><table class="lines"><thead><tr><th scope="col">Algorithm and
-digest type</th><th scope="col">First seen</th><th scope="col">Last seen</th><th
-scope="col" class="num">Delegations then</th><th scope="col">Signed answer from
-the DNS</th></tr></thead><tbody>
+digest type</th>${EVIDENCE}</tr></thead><tbody>
 ${evidence}
 </tbody></table></div>
 </section>`}
 <section class="folds">${fold(TERMS)}</section>` });
+}
+
+// One algorithm with one digest type: where it is seen, and the proof.
+export function onePair(data: Data, p: Pair, proofs: Map<string, ProofRow>):
+    string {
+	const a = data.registries.value("algorithms", p.algorithm);
+	const d = data.registries.value("digests", p.digestType);
+	const seen = whereSeen(data, p);
+	const value = (v: Value, what: string) => `<li><a href="${valuePath(v)
+	    }">${what} ${v.value}, ${esc(v.name)}</a>: ${levelWords(v)}</li>`;
+	return page({ title: `${pairName(a, d)}, on tldparams`,
+	    path: pairPath(p), fresh: data.fresh, body: `<div class="title"><h1
+class="small">Algorithm ${a.value} with digest type ${d.value}</h1>
+<p>${seen.length === 0 ? "Not observed." : esc(seenWords(data, seen))} The ${
+	    RULES_LINK} ${esc(ruling(data, p))}</p></div>
+<section>
+<ul>
+${value(a, "Algorithm")}
+${value(d, "Digest type")}
+</ul>
+</section>
+${seen.length === 0 ? "" : `<section>
+<h2>Where it is seen</h2>
+<p class="sub">Each proof is a signed answer from the DNS, with one domain name
+that has this pair.</p>
+<div class="wide"><table class="lines"><thead><tr><th scope="col">TLD</th>${
+	    EVIDENCE}</tr></thead><tbody>
+${seen.map((s) => `<tr><th scope="row">${tldLink(s.tld)}</th>${
+	    evidenceOf(s, proofs.get(s.tld))}</tr>`).join("\n")}
+</tbody></table></div>
+</section>`}` });
 }
 
 // The TLDs in which one algorithm or one digest type is seen, by the other.
@@ -671,8 +707,11 @@ ${(["accepts", "refuses"] as const).map((stand) => {
 		    }: ${tlds.map(tldLink).join(", ")}.</p>\n`;
 	    }).join("")}${rows.size === 0 ? "<p>Not observed.</p>" : `<div class="wide"><table
 class="lines"><thead><tr><th scope="col">TLD</th>${columns.map((o) =>
-	    `<th scope="col">${isAlgorithm ? "With" : "With algorithm"} ${
-	    o.value} ${esc(o.name)}</th>`).join("")}</tr></thead><tbody>
+	    `<th scope="col"><a href="${pairPath(isAlgorithm ?
+		{ algorithm: v.value, digestType: o.value } :
+		{ algorithm: o.value, digestType: v.value })}">${
+	    isAlgorithm ? "With" : "With algorithm"} ${
+	    o.value} ${esc(o.name)}</a></th>`).join("")}</tr></thead><tbody>
 ${[...rows].map(([tld, seen]) => `<tr><th scope="row">${tldLink(tld)}</th>${
 	    columns.map((o) => {
 		const s = seen.get(o.value);

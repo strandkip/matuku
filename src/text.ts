@@ -27,9 +27,9 @@ import { key, type Data, type Pair, type ProofRow, type Sighting, type Tld,
     type Value } from "./data.ts";
 import type { Stored } from "./site.ts";
 import { atTime, CONTACT, count, DRAFT, fromWhom, invitation, inWords, kindOf,
-    levels, LICENCE, many, METHOD, noData, offerOf, offerWords, pairName, PRIVATE_USE,
-    proofPath, readTlds, said,
-    SITE, speakOf, tally, whereSaid, why, zoneName, zonePath, zoneState } from "./words.ts";
+    levels, LICENCE, many, METHOD, noData, offerOf, offerWords, pairName, pairPath, PRIVATE_USE,
+    proofPath, readTlds, ruling, said, seenWords,
+    SITE, speakOf, tally, whereSaid, whereSeen, why, zoneName, zonePath, zoneState } from "./words.ts";
 
 // Columns lined up, the first to the left and the others too, with no
 // blanks at the ends of lines.
@@ -164,6 +164,22 @@ export function oneValue(data: Data, v: Value): string {
 	    }).join("") + `\n${TERMS_LINE}`;
 }
 
+export function onePair(data: Data, p: Pair, proofs: Map<string, ProofRow>):
+    string {
+	const seen = whereSeen(data, p);
+	return `${pairName(data.registries.value("algorithms", p.algorithm),
+	    data.registries.value("digests", p.digestType))}\n${SITE}${
+	    pairPath(p)}\n\n` + wrap(`${seen.length === 0 ? "Not observed." :
+	    seenWords(data, seen)} The proposed rules ${ruling(data, p)}`) + "\n" +
+	    (seen.length === 0 ? "" : table([["TLD", "DELEGATIONS", "FIRST",
+		"LAST", "PROOF"], ...seen.map((s) => {
+		const proof = proofs.get(s.tld);
+		return [s.tld, count(s.delegations), s.first, s.last,
+		    proof === undefined ? "-" :
+		    `${SITE}${proofPath(s.tld, key(p))}.txt`];
+	    })]) + "\n") + TERMS_LINE;
+}
+
 export function proof(data: Data, tld: string, p: Pair, first: Stored,
     latest: Stored): string {
 	const { registries } = data;
@@ -215,9 +231,13 @@ export function frontJson(data: Data): unknown {
 	    statements: data.statements };
 }
 
+const proofJson = (s: Sighting, p: ProofRow | undefined) =>
+    p === undefined ? null : { first: new Date(p.firstAt).toISOString(),
+	latest: new Date(p.lastAt).toISOString(), verdict: p.lastVerdict,
+	url: `${SITE}${proofPath(s.tld, key(s))}/latest.json` };
+
 export function oneTldJson(data: Data, t: Tld, proofs: ProofRow[]): unknown {
 	const proved = new Map(proofs.map((p) => [key(p), p]));
-	const iso = (ms: number) => new Date(ms).toISOString();
 	return { ...about, ...t, offer: offerOf(t), statements: data.statements,
 	    pairs: data.sightings.map((s) => {
 		const { tld: _, ...rest } = s;
@@ -225,10 +245,19 @@ export function oneTldJson(data: Data, t: Tld, proofs: ProofRow[]): unknown {
 		return { ...rest,
 		    proposed: data.registries.denies(s).length === 0 ? "accept" :
 			"deny",
-		    proof: p === undefined ? null : { first: iso(p.firstAt),
-			latest: iso(p.lastAt), verdict: p.lastVerdict,
-			url: `${SITE}${proofPath(t.tld, key(s))}/latest.json` } };
+		    proof: proofJson(s, p) };
 	}) };
+}
+
+export function onePairJson(data: Data, p: Pair,
+    proofs: Map<string, ProofRow>): unknown {
+	return { ...about, algorithm: valueJson(data.registries.value(
+	    "algorithms", p.algorithm)), digestType: valueJson(
+	    data.registries.value("digests", p.digestType)),
+	    proposed: data.registries.denies(p).length === 0 ? "accept" : "deny",
+	    seen: whereSeen(data, p).map((s) => ({ tld: s.tld, first: s.first,
+		last: s.last, delegations: s.delegations,
+		proof: proofJson(s, proofs.get(s.tld)) })) };
 }
 
 export function oneValueJson(data: Data, v: Value): unknown {

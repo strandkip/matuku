@@ -198,6 +198,35 @@ export const zoneName = (tld: string): string =>
     tld === ROOT ? "The root zone" : `.${tld}`;
 export const zonePath = (tld: string): string =>
     tld === ROOT ? "/ds/root" : `/ds/tld/${tld}`;
+export const pairPath = (p: Pair): string =>
+    `/ds/pair/${p.algorithm}-${p.digestType}`;
+
+// Where a pair is seen, those with most of it first. The root zone is there if
+// it has it, and is not a TLD.
+export const whereSeen = (data: Data, p: Pair): Sighting[] =>
+    [...data.root?.sightings ?? [], ...data.sightings]
+	.filter((s) => s.algorithm === p.algorithm &&
+	    s.digestType === p.digestType)
+	.sort((a, b) => b.delegations - a.delegations ||
+	    (a.tld < b.tld ? -1 : 1));
+
+// What the proposed rules would have a registry do with a pair.
+export const ruling = (data: Data, p: Pair): string => {
+	const denied = data.registries.denies(p);
+	return denied.length === 0 ? "would have registries accept it." :
+	    `would have registries deny it: ${why(denied)}.`;
+};
+
+// In how many TLDs a pair is seen.
+export function seenWords(data: Data, seen: Sighting[]): string {
+	const read = readTlds(data);
+	const n = seen.filter((s) => s.tld !== ROOT).length;
+	return `Seen in ${count(n)} of ${data.there === null ?
+	    `the ${many(read, "TLD")} read` : `the ${many(data.there, "TLD")
+	    }, of which we have read ${count(read)}`}${
+	    n < seen.length ? ", and in the root zone" : ""}.`;
+}
+
 export const proofPath = (tld: string, pair: string): string =>
     tld === ROOT ? `/ds/root/proof/${pair}` : `/ds/proof/${tld}/${pair}`;
 
