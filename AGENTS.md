@@ -109,6 +109,12 @@ than the evidence shows.
 - Everything the draft would accept is always shown, however rare. The
   post-quantum algorithms are the most interesting: never fold them away
   (Joe, 25 December 2026).
+- What the draft would deny is shown too, wherever it is seen: as a last group
+  of rows and columns, in amber, headed "Would be denied" (Joe, 26 December
+  2026). It is not called deprecated: SHA-1 is not, for validation, and some of
+  the values were never assigned. One that is not seen is left blank, since
+  that is no gap. Prefer a clear visualisation to a folded section, but not a
+  wall of numbers.
 - Cloudflare will not start a Container with an environment variable of
   more than 16,000 octets, so the zones go in several.
 - The credentials stay in the Worker, and the Container gets only the

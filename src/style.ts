@@ -27,6 +27,7 @@
 
 export const STYLE = `:root { --ink: #22323f; --dim: #526472; --line: #d9e1e7;
   --navy: #1f4866; --rule: #7c8d9a; --pale: #f1f5f8; --warn: #8a2c14;
+  --amber: #fdf5e6;
   color-scheme: light }
 * { box-sizing: border-box }
 body { margin: 0 auto; max-width: 1168px; padding: 0 24px 48px;
@@ -83,10 +84,23 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
 .grid { table-layout: fixed }
 .grid th { font-weight: 400; padding: 0 4px 8px 0; text-align: center;
   vertical-align: bottom; line-height: 1.3 }
-.grid th:first-child { width: 37%; text-align: left; padding-right: 12px }
-.grid thead th:first-child { font-size: 14px; color: var(--dim) }
+.name { width: 37% }
+.broad .name { width: 21% }
+.grid .corner, .grid tbody th { text-align: left; padding-right: 12px }
+.grid .corner { font-size: 14px; color: var(--dim) }
+.over { font-size: 14px }
+.grid .over { font-weight: 600; color: var(--dim); border-bottom: 1px solid
+  var(--line); border-right: 4px solid #fff }
+.broad .over, .dots .over th, .grid .warn { white-space: nowrap }
+.grid thead .denied, .grid .denied th[colspan], .dots .over .denied { color: #7a4706 }
+.broad thead th { font-size: 14px; overflow-wrap: anywhere }
+.broad thead small { font-size: 12px }
+.after { margin: 12px 0 0 }
+.amber { display: inline-block; width: 14px; height: 14px; margin-right: 8px;
+  border-radius: 3px; vertical-align: -2px; background: #eec27a;
+  forced-color-adjust: none }
 .grid tbody th { vertical-align: middle; padding-bottom: 4px }
-.grid tbody th[colspan] { width: auto; padding: 20px 0 8px; font-size: 14px;
+.grid tbody th[colspan] { padding: 20px 0 8px; font-size: 14px;
   font-weight: 600; color: var(--dim) }
 .grid tbody:first-of-type th[colspan] { padding-top: 4px }
 .grid td { padding: 0 4px 4px 0 }
@@ -111,6 +125,11 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
 .grid a.s5, .grid a.s6 { color: #fff }
 .s5 { background: #3f6f92 } .s6 { background: var(--navy) }
 .grid a.old { background: #c9dbe8 }
+.grid a.denied { color: var(--ink) }
+.denied.s1 { background: #fbecd0 } .denied.s2 { background: #f5d9a4 }
+.denied.s3, .denied.s6 { background: #eec27a } .denied.s4 { background: #e3a84b }
+.denied.s5 { background: #d8942c }
+.grid a.denied.old { background: #fbecd0 }
 .lines th, .lines td { padding: 10px 12px 10px 0; text-align: left;
   font-weight: 400; vertical-align: top; border-bottom: 1px solid var(--line) }
 .lines thead th { padding: 0 12px 8px 0; font-size: 14px; color: var(--dim);
@@ -118,21 +137,30 @@ table { border-collapse: separate; border-spacing: 0; width: 100% }
 .lines tbody th { font-weight: 600 }
 .lines tbody tr:last-child > * { border-bottom: 0 }
 .lines .num { text-align: right; font-variant-numeric: tabular-nums }
-.dots { min-width: 1080px; table-layout: fixed }
+.dots { table-layout: fixed }
+.dots col { width: 27px }
+.dots .d { width: 39px }
+.dots .name { width: 126px }
+.dots .size { width: 108px }
 .dots th, .dots td { padding: 0 2px; height: 44px; text-align: center;
   vertical-align: middle }
 .dots thead th { height: auto; padding: 0; font-weight: 600;
   scroll-margin: 160px 24px 0 }
+.dots thead .over > * { padding: 0 0 4px 6px; border-bottom: 0; text-align: left }
+.dots .over th { background: #fff }
+.dots .over .denied { background: var(--amber) }
+.dots .over td:first-child { position: sticky; left: 0; z-index: 1;
+  background: #fff }
 .dots thead a { display: flex; align-items: flex-end; justify-content: center;
-  gap: 3px; min-height: 44px; padding: 0 2px 8px; color: inherit;
+  position: relative; min-height: 44px; padding: 0 1px 14px; line-height: 1.2; font-size: 13px; color: inherit;
   text-decoration: none }
 .dots thead th:nth-child(1) a { justify-content: flex-start }
 .dots thead th:nth-child(2) a { justify-content: flex-end }
 .dots thead a:hover { text-decoration: underline }
 .dots thead [aria-sort] { color: var(--ink) }
-.dots thead [aria-sort] a::after { content: "▾" }
+.dots thead [aria-sort] a::after { content: "▾"; position: absolute;
+  bottom: -3px; line-height: 1 }
 .dots thead [aria-sort="ascending"] a::after { content: "▴" }
-.dots th:nth-child(2) { width: 122px }
 .dots .n, .dots th:nth-child(2) { padding-right: 12px; text-align: right;
   font-variant-numeric: tabular-nums }
 nav { display: flex; align-items: center; justify-content: center;
@@ -164,13 +192,15 @@ blockquote p + p { margin-top: 4px; color: var(--dim) }
 nav a, nav span { padding: 10px 8px }
 nav span { color: var(--rule) }
 nav p { padding: 0 8px; font-variant-numeric: tabular-nums }
-.dots th:first-child { width: 150px; text-align: left; font-size: 17px;
+.dots tr:not(.over) th:first-child { text-align: left; font-size: 17px;
   overflow-wrap: anywhere; position: sticky; left: 0; z-index: 1;
   background: #fff }
-.dots th:last-child { width: 64px }
 .dots thead th:first-child { font-size: 14px; font-weight: 400 }
 .dots .d { background: var(--pale) }
 .dots .pq { background: #eff4e8 }
+.dots col.denied { background: var(--amber) }
+.dots .denied i, .key .denied i { background: #c47a12 }
+.dots .denied u, .dots .denied s { border-color: #c47a12 }
 .dash, .gap, .dots i, .dots b, .key i, .key b { display: inline-block;
   vertical-align: middle; overflow: hidden; text-indent: 100vw;
   white-space: nowrap; forced-color-adjust: none }
@@ -217,7 +247,13 @@ footer p { margin-top: 12px; max-width: 76ch }
     justify-content: center; gap: 0 }
   .alg span { font-size: 13px; line-height: 1.2 }
   .brief { display: inline }
-  .dots th:first-child { width: 112px }
+  .dots .name { width: 112px }
+  .dots col { width: 40px }
+  .dots .d { width: 56px }
+  .broad { min-width: 640px }
+  .broad .name { width: 128px }
+  .broad tbody th:not([colspan]), .broad .corner { position: sticky; left: 0;
+    z-index: 1; background: #fff }
   nav p { order: -1; flex-basis: 100%; text-align: center }
   /* Out of sight, but still read aloud. */
   .full { position: absolute; width: 1px; height: 1px; overflow: hidden;
