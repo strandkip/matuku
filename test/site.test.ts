@@ -214,6 +214,55 @@ test("a TLD's page keeps apart seen, seen before and not observed",
 	assert.match(rowOf(com, "1 Unassigned with Unassigned"), /2026/);
 });
 
+test("each pair has a page, with where it is seen and the proofs", async () => {
+	const { get, ask, store } = await make();
+	await store.proofs([proof(Date.parse("2026-12-27T08:00Z"))]);
+	// The root zone has the pair too, and is not a TLD. BIG has the most.
+	await store.readings("2026-12-27", parseResults([".", "big"].map((z) =>
+	    report(z, { delegations: "9000" }).replace(/(pair.*\n)+/,
+		`pair\t13\t2\t${z === "big" ? 5000 : 3}\n`)).join("")).reports);
+	const front = await get("/");
+	// A cell leads to its pair, and a heading to its value.
+	assert.match(front, /<a class="cell [^"]*" href="\/ds\/pair\/13-2"/);
+	assert.match(front, /<a class="cell denied [^"]*" href="\/ds\/pair\/1-1"/);
+	assert.doesNotMatch(front, /<a class="cell [^"]*" href="\/ds\/algorithm/);
+
+	const page = await get("/ds/pair/13-2");
+	assert.match(page, /Algorithm 13 with digest type 2<\/h1>\s+<p>Seen in 3 of the 3 TLDs read, and in the root zone\. The <a [^>]*>proposed rules<\/a> would have registries accept it\./);
+	assert.deepEqual([...page.matchAll(
+	    /<th scope="row"><a href="([^"]+)"/g)].map((m) => m[1]),
+	    ["/ds/tld/big", "/ds/tld/com", "/ds/root", "/ds/tld/museum"]);
+	assert.match(rowOf(page, ">com<"), /26 December 2026<\/td><td>27 December 2026<\/td><td class="num">2,100<\/td><td><a href="\/ds\/proof\/com\/13-2">Proof<\/a> of 27 December 2026</);
+	assert.match(rowOf(page, ">big<"), /No proof yet/);
+	assert.match(page, /href="\/ds\/algorithm\/13">Algorithm 13, N&#60;13&#62;<[^]*href="\/ds\/digest\/2">Digest type 2, /);
+	// It names no domain, so CC BY 4.0 covers it.
+	assert.doesNotMatch(page, /one\.com|may not be used for marketing/);
+	assert.match(await get("/ds/pair/1-1"), /would have registries deny it: algorithm 1 MUST NOT be used for validation; digest type 1 MUST NOT/);
+
+	const text = await get("/ds/pair/13-2.txt");
+	assert.match(text, /Seen in 3 of the 3 TLDs read, and in the root\s+zone\./);
+	assert.match(text, /^com +2,100 +2026-12-26 +2026-12-27 +https:\/\/tldparams\.org\/ds\/proof\/com\/13-2\.txt$/m);
+	const json = JSON.parse(await get("/ds/pair/13-2.json"));
+	assert.equal(json.proposed, "accept");
+	assert.deepEqual(json.seen.map((x: any) => [x.tld, x.proof?.latest]),
+	    [["big", undefined], ["com", "2026-12-27T08:00:00.000Z"],
+	    [".", undefined], ["museum", undefined]]);
+
+	// One not seen says so, and what cannot be is not there.
+	assert.match(await get("/ds/pair/19-4"), /<p>Not observed\. The /);
+	assert.doesNotMatch(await get("/ds/pair/19-4"), /Where it is seen/);
+	assert.match(await get("/ds/pair/19-4.txt"), /^Not observed\. /m);
+	for (const bad of ["13", "13-256", "256-2", "013-2", "13-2-2"])
+		assert.equal((await ask(`/ds/pair/${bad}`)).status, 404, bad);
+	// The pages about it lead to it too.
+	assert.match(await get("/ds/algorithm/13"),
+	    /<th scope="col"><a href="\/ds\/pair\/13-2">With 2 /);
+	assert.match(await get("/ds/digest/2"),
+	    /<th scope="col"><a href="\/ds\/pair\/13-2">With algorithm 13 /);
+	assert.match(await get("/ds/tld/com"),
+	    /<th scope="row"><a href="\/ds\/pair\/13-2">13 N/);
+});
+
 test("a TLD not offered, not read and unknown are three things", async () => {
 	const { get, ask } = await make();
 	const museum = await get("/ds/tld/museum");

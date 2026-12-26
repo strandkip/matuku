@@ -26,7 +26,7 @@
  */
 
 import { GULL } from "./art.data.ts";
-import { load, proofsOf, type Pair, type Value } from "./data.ts";
+import { load, proofsOf, proofsOfPair, type Pair, type Value } from "./data.ts";
 import { decodeMessage } from "./dns/wire.ts";
 import { typeName } from "./dns/constants.ts";
 import * as html from "./html.ts";
@@ -77,6 +77,7 @@ const TLD = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const ROUTES = {
 	tld: new RegExp(`^/ds/tld/(${TLD})$`),
 	value: /^\/ds\/(algorithm|digest)\/(0|[1-9]\d{0,2})$/,
+	pair: /^\/ds\/pair\/(0|[1-9]\d{0,2})-(0|[1-9]\d{0,2})$/,
 	proof: new RegExp(`^/ds/(?:proof/(${TLD})|root/proof)/` +
 	    "((?:0|[1-9]\\d{0,2})-(?:0|[1-9]\\d{0,2}))$"),
 	object: new RegExp(`^/ds/(?:proof/(${TLD})|root/proof)/` +
@@ -185,6 +186,21 @@ async function get(url: URL, site: Site, now: number): Promise<Response> {
 		return reply(form === "html" ? html.oneValue(data, v) :
 		    form === "txt" ? text.oneValue(data, v) :
 		    json(text.oneValueJson(data, v)), form);
+	}
+	const pair = ROUTES.pair.exec(path);
+	if (pair !== null) {
+		const p: Pair = { algorithm: Number(pair[1]),
+		    digestType: Number(pair[2]) };
+		if (p.algorithm > 255 || p.digestType > 255)
+			return missing(form);
+		const [data, proofs] = await Promise.all([
+		    load(site.DB, now, undefined, site.statements),
+		    proofsOfPair(site.DB, p)]);
+		if (data === null)
+			return notYet(form);
+		return reply(form === "html" ? html.onePair(data, p, proofs) :
+		    form === "txt" ? text.onePair(data, p, proofs) :
+		    json(text.onePairJson(data, p, proofs)), form);
 	}
 	const proof = ROUTES.proof.exec(path);
 	if (proof !== null && form !== "json")

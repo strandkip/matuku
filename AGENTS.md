@@ -106,6 +106,8 @@ than the evidence shows.
   25 December 2026).
 - The front page explains the gull, in Joe's own words (25 December
   2026). The site follows the mock-up he approved that day.
+- In a grid of pairs, a heading leads to its value and a cell to its pair, with
+  the proofs (Joe, 26 December 2026). On a TLD's page a cell leads to the proof.
 - Everything the draft would accept is always shown, however rare. The
   post-quantum algorithms are the most interesting: never fold them away
   (Joe, 25 December 2026).
