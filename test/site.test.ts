@@ -131,8 +131,9 @@ test("the front page has every value the draft accepts, however rare",
 	const heads = [...page.matchAll(
 	    /class="alg" href="\/ds\/algorithm\/(\d+)"/g)].map((m) => m[1]);
 	// The post-quantum ones first.
-	assert.deepEqual(heads, ["18", "19", "5", "8", "13", "253"]);
-	assert.match(page, /colspan="3">Post-Quantum Algorithms<[^]*algorithm\/19"[^]*colspan="3">Traditional Algorithms<[^]*algorithm\/13"[^]*colspan="3">Private-Use Algorithms<[^]*algorithm\/253"/);
+	// What would be denied comes last, and only what has been seen.
+	assert.deepEqual(heads, ["18", "19", "5", "8", "13", "253", "1"]);
+	assert.match(page, /colspan="4">Post-Quantum Algorithms<[^]*algorithm\/19"[^]*colspan="4">Traditional Algorithms<[^]*algorithm\/13"[^]*colspan="4">Private-Use Algorithms<[^]*algorithm\/253"/);
 	const cells = (n: number) => [...rowOf(page,
 	    `class="alg" href="/ds/algorithm/${n}"`)
 	    .matchAll(/<td><(?:a|div)[^>]*>(.*?)<\/(?:a|div)><\/td>/gs)]
@@ -145,13 +146,42 @@ test("the front page has every value the draft accepts, however rare",
 	assert.match(page, /signing <b class="warn">MUST NOT<\/b>/);
 });
 
-test("what the draft would deny is there, folded, with why", async () => {
-	const { get } = await make();
-	const page = await get("/");
-	assert.match(page, /<details><summary>Seen, but the proposed rules would deny it: 1 pair</);
-	assert.match(rowOf(page.slice(page.indexOf("would deny it")),
-	    "1 Unassigned with Unassigned"),
-	    /algorithm 1 MUST NOT be used for validation; digest type 1 MUST NOT be used for delegation/);
+test("what the draft would deny is there, marked, where it is seen",
+    async () => {
+	const { get, store } = await make();
+	const front = await get("/");
+	const grid = front.slice(front.indexOf('<table class="grid'),
+	    front.indexOf("</table>"));
+	assert.match(grid, /colspan="2" class="over">Would be accepted<[^]*colspan="1" class="over denied">Would be denied</);
+	assert.deepEqual([...grid.slice(0, grid.indexOf("</thead>"))
+	    .matchAll(/href="\/ds\/digest\/(\d+)"/g)].map((m) => m[1]),
+	    ["2", "4", "1"]);
+	const row = (page: string, n: number) => rowOf(page.slice(
+	    page.indexOf('<table class="grid')), `href="/ds/algorithm/${n}"`);
+	// Its own row and column, amber; the pairs not seen are blank.
+	assert.match(row(front, 1), /<td><\/td><td><\/td><td><a class="cell denied s4"[^>]*>50%<small>1</);
+	assert.match(row(front, 13), /none<\/div><\/td><td><\/td>/);
+	assert.doesNotMatch(row(front, 13), /denied/);
+	assert.match(front, /would have\s+registries deny these/);
+	// None of it is folded away.
+	assert.doesNotMatch(front, /<summary>Seen, but/);
+
+	const com = await get("/ds/tld/com");
+	assert.match(row(com, 1), /<a class="cell denied s6"[^>]*>Seen<small>3</);
+	// One that has none says nothing of any.
+	const museum = await get("/ds/tld/museum");
+	assert.doesNotMatch(museum, /ould be denied|registries deny/);
+
+	const { table } = await listed(get, "/");
+	assert.match(table, /<tr class="over"><td><td><th\s+scope="colgroup" colspan="8">Would be accepted<[^]*colspan="2" class="denied">Would be denied</);
+	assert.match(table, /id="by-a1"[^]*id="by-d1"/);
+	assert.match(rowOf(table, ">com<"), /<td class="denied"><i>seen<\/i><td class="denied"><i>seen<\/i><\/tr>/);
+	assert.match(rowOf(table, ">museum<"), /<td class="denied"><td class="denied"><\/tr>/);
+	assert.match(rowOf(table, ">org<"), /<td class="denied"><span class="gap"/);
+	// An accepted algorithm with a denied digest type is denied too.
+	await store.readings("2026-12-27", parseResults(report("museum", {})
+	    .replace(/(pair.*\n)+/, "pair\t13\t1\t5\n")).reports);
+	assert.match(row(await get("/"), 13), /class="cell denied s4"/);
 	assert.match(await get("/ds/algorithm/1"), /would have registries deny it/);
 });
 
@@ -165,8 +195,7 @@ test("a TLD's page keeps apart seen, seen before and not observed",
 	assert.match(cell(19), /Not observed/);
 	assert.match(com, /4 algorithms and 2 digest types seen\. Zone last read on 27 December 2026\./);
 	assert.doesNotMatch(com, /could not be read|has not offered/);
-	// Nothing is folded away here but the terms, so a pair that the
-	// draft would deny has to be in the evidence.
+	// Nothing is folded away here but the terms.
 	assert.deepEqual([...com.matchAll(/<summary>([^<]*)/g)]
 	    .map((m) => m[1]), ["Terms"]);
 	assert.match(rowOf(com, "1 Unassigned with Unassigned"), /2026/);
@@ -216,7 +245,7 @@ test("the table of TLDs is sorted by any heading, either way", async () => {
 	    (await listed(get, `/?by=${sort}`)).tlds.join(" ");
 	const largest = "big aa zz com museum org";
 	for (const sort of ["domains", "", "nonsense", "a999", "-a999",
-	    "<b>"]) {
+	    "<b>", "denied"]) {
 		const { table, tlds } = await listed(get, `/?by=${sort}`);
 		assert.equal(tlds.join(" "), largest, sort);
 		assert.match(table, /id="by-domains" aria-sort="desc/, sort);
@@ -230,7 +259,9 @@ test("the table of TLDs is sorted by any heading, either way", async () => {
 	assert.equal(await order("a13"), "aa zz com museum big org");
 	assert.equal(await order("-a13"), "big aa zz com museum org");
 	assert.equal(await order("d2"), largest);
-	assert.equal(await order("denied"), "zz com big aa museum org");
+	// Those that would be denied have columns too.
+	assert.equal(await order("a1"), "zz com big aa museum org");
+	assert.equal(await order("d1"), "zz com big aa museum org");
 
 	const { table } = await listed(get, "/");
 	assert.match(rowOf(table, ">big<"), /<td class="n">1,234,567</);

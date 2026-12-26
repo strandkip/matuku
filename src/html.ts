@@ -26,6 +26,7 @@
 
 import { key, typeOf, type Data, type Pair, type ProofRow, type Sighting,
     type Tld, type Value } from "./data.ts";
+import type { Which } from "./iana.ts";
 import type { Stored } from "./site.ts";
 import { stands, type Stand, type Statement } from "./statements.ts";
 import { STYLE } from "./style.ts";
@@ -34,7 +35,7 @@ import { atTime, CONTACT, count, DRAFT, DRAFT_NAME, fromWhom, invitation,
     inWords, isCurrent, levels, LICENCE, many, METHOD, noData, offerOf,
     offerWords, pairName, POST_QUANTUM, PRIVATE_USE, proofPath, PROOFS, readTlds,
     rough, RULES, said, SEEN, seenIn, share, SOURCE, SOURCES, speakOf, STATED, tally, TERMS,
-    whereSaid, why, zoneName, zonePath, zoneState, type Passage, type Tally } from "./words.ts";
+    whereSaid, why, zoneName, zonePath, zoneState, type Passage } from "./words.ts";
 
 export function esc(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -135,23 +136,48 @@ const levelWords = (v: Value): string => levels(v).map(([what, level]) =>
 const breakable = (v: Value): string =>
     esc(v.name).replace(/([a-z]\d+)(SHA\d)/i, "$1<wbr>$2");
 
+// Those of the denied values that are among these sightings. There is no end of
+// values never assigned, so one has a place only where it is seen.
+function deniedIn(data: Data, sightings: Sighting[], which: Which): Value[] {
+	return [...new Set(sightings.map((s) =>
+	    which === "algorithms" ? s.algorithm : s.digestType))]
+	    .sort((a, b) => a - b).map((n) => data.registries.value(which, n))
+	    .filter((v) => v.deny.length > 0);
+}
+
+// IANA has the word in a digest type's name, and its levels say the rest.
+const current = (name: string): string => name.replace(/ \(DEPRECATED\)$/, "");
+
 // Algorithms down, digest types across: every value that the proposed
-// rules would accept, the post-quantum algorithms first and the private-use ones last.
+// rules would accept, the post-quantum algorithms first and the private-use
+// ones last, and then those seen here that the rules would deny.
 function grid(data: Data, cell: (a: Value, d: Value) => string): string {
 	const digests = data.registries.accepted("digests");
 	const algorithms = data.registries.accepted("algorithms");
-	const head = digests.map((d) => `<th scope="col"><a href="${
+	const noDigests = deniedIn(data, data.sightings, "digests");
+	const noAlgorithms = deniedIn(data, data.sightings, "algorithms");
+	const across = [...digests, ...noDigests];
+	const head = across.map((d) => `<th scope="col"><a href="${
 	    valuePath(d)}"><strong>${d.value}</strong><br>${
-	    esc(d.name)}</a><small>${levelWords(d)}</small></th>`).join("");
+	    esc(current(d.name))}</a><small>${levelWords(d)}</small></th>`).join("");
 	const row = (a: Value) => `<tr><th scope="row"><a class="alg" href="${
 	    valuePath(a)}"><strong>${a.value}</strong><span>${breakable(a)}<small>${
-	    levelWords(a)}</small></span></a></th>${digests.map((d) =>
+	    levelWords(a)}</small></span></a></th>${across.map((d) =>
 		`<td>${cell(a, d)}</td>`).join("")}</tr>`;
-	const group = (name: string, list: Value[]) => list.length === 0 ? "" :
-	    `<tbody><tr><th scope="rowgroup" colspan="${digests.length + 1}">${
+	const group = (name: string, list: Value[], c = "") =>
+	    list.length === 0 ? "" :
+	    `<tbody${c}><tr><th scope="rowgroup" colspan="${across.length + 1}">${
 	    name}</th></tr>\n${list.map(row).join("\n")}</tbody>`;
-	return `<table class="grid">
-<thead><tr><th scope="col">Algorithm, by digest type</th>${head}</tr></thead>
+	const corner = (rows: string) =>
+	    `<th scope="col"${rows} class="corner">Algorithm, by digest type</th>`;
+	return `<div class="wide"><table class="grid${
+	    noDigests.length > 1 ? " broad" : ""}">
+<colgroup><col class="name">${"<col>".repeat(across.length)}</colgroup>
+<thead>${noDigests.length === 0 ? `<tr>${corner("")}` : `<tr>${
+	    corner(` rowspan="2"`)}<th scope="colgroup" colspan="${digests.length
+	    }" class="over">Would be accepted</th><th scope="colgroup" colspan="${
+	    noDigests.length}" class="over denied">Would be denied</th></tr>
+<tr>`}${head}</tr></thead>
 ${group("Post-Quantum Algorithms",
     algorithms.filter((a) => POST_QUANTUM.has(a.value)))}
 ${group("Traditional Algorithms",
@@ -159,8 +185,15 @@ ${group("Traditional Algorithms",
 	!PRIVATE_USE.has(a.value)))}
 ${group("Private-Use Algorithms",
     algorithms.filter((a) => PRIVATE_USE.has(a.value)))}
-</table>`;
+${group("Would be denied", noAlgorithms, ` class="denied"`)}
+</table></div>${noDigests.length + noAlgorithms.length === 0 ? "" : `
+<p class="sub after"><span class="amber"></span>The ${RULES_LINK} would have
+registries deny these. One that is seen may date from when it was accepted, and
+the rules would leave it there (section 5.3).</p>`}`;
 }
+
+const isDenied = (...values: Value[]): boolean =>
+    values.some((v) => v.deny.length > 0);
 
 const NONE = `<div class="cell none">none</div>`;
 const NOT_OBSERVED = `<div class="cell none"><span
@@ -193,7 +226,7 @@ const mark = (seen: boolean, stand: Stand | undefined, empty: boolean) =>
 // Which TLDs the front page's table shows: all of them, sorted by a column,
 // a page at a time. There is no JavaScript, so each heading is a link.
 export interface View {
-	// "tld", "domains", "denied", or a value's column: "a13", "d2".
+	// "tld", "domains", or a value's column: "a13", "d2".
 	sort: string;
 	// Not the way in which the column is sorted first: that is A to Z for
 	// names, and the largest number, or those seen, for the others.
@@ -224,7 +257,7 @@ export const FIRST_VIEW: View = { sort: "domains", other: false, page: 1,
 
 // The view that a query asks for. What makes no sense is left out.
 export function viewOf(query: URLSearchParams): View {
-	const m = /^(-?)(tld|domains|denied|[ad]\d{1,3})$/
+	const m = /^(-?)(tld|domains|[ad]\d{1,3})$/
 	    .exec(query.get("by") ?? "");
 	const n = /^[1-9]\d{0,4}$/.exec(query.get("page") ?? "");
 	// A group that is not there is as at first. The form always sends an
@@ -315,21 +348,24 @@ function dots(data: Data, asked: View): string {
 	    ...pq!.map((v) => [v, "pq"] as [Value, string]),
 	    ...others!.map((v) => [v, ""] as [Value, string]),
 	    ...digests.map((v) => [v, "d"] as [Value, string])];
+	const accepted = columns.length;
+	const sightings = [...data.root?.sightings ?? [], ...data.sightings];
+	for (const which of ["algorithms", "digests"] as const)
+		columns.push(...deniedIn(data, sightings, which)
+		    .map((v) => [v, which === "digests" ? "d denied" : "denied"] as
+			[Value, string]));
 	const seen = new Map<string, Set<string>>();
-	const denied = new Map<string, number>();
-	for (const s of [...data.root?.sightings ?? [], ...data.sightings]) {
+	for (const s of sightings) {
 		let set = seen.get(s.tld);
 		if (set === undefined)
 			seen.set(s.tld, set = new Set());
 		set.add(`algorithms${s.algorithm}`);
 		set.add(`digests${s.digestType}`);
-		if (data.registries.denies(s).length > 0)
-			denied.set(s.tld, (denied.get(s.tld) ?? 0) + 1);
 	}
 	const said = stands(data.statements);
 	const id = (v: Value) => `${v.which[0]}${v.value}`;
 	// A value with no column is nothing to sort by.
-	const view = ["tld", "domains", "denied", ...columns.map(([v]) => id(v))]
+	const view = ["tld", "domains", ...columns.map(([v]) => id(v))]
 	    .includes(asked.sort) ? asked :
 	    { ...asked, sort: FIRST_VIEW.sort, other: FIRST_VIEW.other };
 	const heading = (sort: string, label: string, title = "") => {
@@ -343,8 +379,8 @@ function dots(data: Data, asked: View): string {
 	};
 	const head = heading("tld", "TLD") + heading("domains", "Domains") +
 	    columns.map(([v]) => heading(id(v), v.which === "digests" ?
-		esc(short(v)) : String(v.value), v.name)).join("") +
-	    heading("denied", "Would be denied");
+		esc(short(v)).replace(/-/g, "-<wbr>") : String(v.value), v.name))
+		.join("");
 
 	// What each TLD is sorted by. Equal ones have the largest first.
 	const column = columns.find(([v]) => id(v) === view.sort)?.[0];
@@ -353,14 +389,13 @@ function dots(data: Data, asked: View): string {
 	const has = (t: Tld, v: Value) => (seen.get(t.tld)?.has(v.which + v.value) ?
 	    2 : 0) + (said.get(t.tld)?.get(v.which + v.value) === "accepts" ? 1 : 0);
 	const number = (t: Tld): number => view.sort === "domains" ? size(t) :
-	    view.sort === "denied" ? denied.get(t.tld) ?? 0 :
 	    column === undefined ? 0 : has(t, column);
 	const name = (a: Tld, b: Tld) => a.tld < b.tld ? -1 : 1;
 	const way = view.other ? -1 : 1;
 	// Those that we know nothing of come last, whichever way it is, except
 	// that names are in order whatever we know. What a registry says is no
 	// help with numbers from its zone.
-	const numeric = view.sort === "domains" || view.sort === "denied";
+	const numeric = view.sort === "domains";
 	const blank = (t: Tld) => Number(view.sort !== "tld" && t.lastRead === null &&
 	    (numeric || !said.has(t.tld)));
 	const chosen = (t: Tld) => {
@@ -391,9 +426,13 @@ function dots(data: Data, asked: View): string {
 		const empty = t.lastRead === null && set === undefined;
 		return `<tr><th scope="row">${tldLink(t.tld)}</th><td class="n">${
 		    t.delegations === null ? "" : count(t.delegations)}${columns.map(
-		    ([v]) => `<td>${mark(set?.has(v.which + v.value) ?? false,
-			said.get(t.tld)?.get(v.which + v.value), empty)}`).join("")
-		    }<td>${empty ? "" : denied.get(t.tld) ?? 0}</tr>`;
+		    ([v]) => {
+			const m = mark(set?.has(v.which + v.value) ?? false,
+			    said.get(t.tld)?.get(v.which + v.value), empty);
+			// One that would be denied is not missed.
+			return !isDenied(v) ? `<td>${m}` :
+			    `<td class="denied">${m === NO_DOT ? "" : m}`;
+		    }).join("")}</tr>`;
 	}).join("\n");
 	if (sorted.length === 0)
 		return `${filter(view)}
@@ -401,9 +440,12 @@ function dots(data: Data, asked: View): string {
 script has to be the whole name.` : ""}</p>`;
 	return `${filter(view)}
 <div class="wide"><table class="lines dots">
-<colgroup><col><col>${columns.map(([, c]) => c === "" ? "<col>" :
-	    `<col class="${c}">`).join("")}<col></colgroup>
-<thead><tr>${head}</tr></thead>
+<colgroup><col class="name"><col class="size">${columns.map(([, c]) =>
+	    c === "" ? "<col>" : `<col class="${c}">`).join("")}</colgroup>
+<thead>${columns.length === accepted ? "" : `<tr class="over"><td><td><th
+scope="colgroup" colspan="${accepted}">Would be accepted</th><th scope="colgroup"
+colspan="${columns.length - accepted}" class="denied">Would be denied</th></tr>
+`}<tr>${head}</tr></thead>
 <tbody>
 ${rows}
 </tbody></table></div>
@@ -413,38 +455,18 @@ ${rows}
 	    many(sorted.length, root.length === 0 ? "TLD" : "zone")}</p>${
 	    turn(at + 1, "Next", ` rel="next"`)}${turn(pages, "Last")}</nav>
 <p class="key" aria-hidden="true"><span><i></i>Seen</span>
+<span class="denied"><i></i>Seen, but would be denied</span>
 <span><u></u>The registry says so</span>
 <span><u><i></i></u>Both</span>
 <span><s></s>The registry says no longer</span>
 <span><s><i></i></s>Seen, but the registry says no longer</span>
 <span><b></b>Not observed</span>
-<span><span class="gap"></span>No information</span></p>
-<p class="sub">Would be denied: how many of the pairs seen in the TLD the ${
-	    RULES_LINK} would have its registry deny.</p>`;
+<span><span class="gap"></span>No information</span></p>`;
 }
 
 // A digest type's name, short enough for a narrow column.
-const short = (v: Value): string => v.name.replace(/^GOST R /, "GOST ");
-
-// The pairs seen that the proposed rules would deny, and why.
-function denied(data: Data, pairs: Tally[]): string {
-	const list = pairs.filter((p) => data.registries.denies(p).length > 0);
-	const { registries } = data;
-	const body = list.length === 0 ? "<p>None.</p>" :
-	    `<p>As the ${RULES_LINK} say in section 5.3, DS data that were accepted in
-the past may have values that a registry should now deny. These may be such.</p>
-<div class="wide"><table class="lines"><thead><tr><th scope="col">Algorithm and
-digest type</th><th scope="col" class="num">TLDs</th><th scope="col">Denied because, in IANA&#8217;s
-registries</th></tr></thead><tbody>
-${list.map((p) => `<tr><th scope="row">${esc(pairName(
-	    registries.value("algorithms", p.algorithm),
-	    registries.value("digests", p.digestType)))}</th><td class="num">${count(p.tlds)}</td><td>${
-	    esc(why(registries.denies(p)))}</td></tr>`).join("\n")}
-</tbody></table></div>`;
-	return `<details><summary>Seen, but the proposed rules would deny ${
-	    list.length === 1 ? "it" : "them"}: ${many(list.length, "pair")
-	    }</summary>${body}</details>`;
-}
+const short = (v: Value): string => v.name === "Unassigned" ? String(v.value) :
+    current(v.name).replace(/^GOST R /, "GOST ");
 
 const MOST_NAMED = 8;
 
@@ -455,8 +477,9 @@ export function front(data: Data, view = FIRST_VIEW): string {
 	const all = tally(data.sightings);
 	const cell = (a: Value, d: Value) => {
 		const t = all.get(`${a.value}-${d.value}`);
-		return t === undefined ? NONE : `<a class="cell ${
-		    shade(t.tlds, of)}" href="${valuePath(a)}" title="${
+		const no = isDenied(a, d);
+		return t === undefined ? no ? "" : NONE : `<a class="cell ${
+		    no ? "denied " : ""}${shade(t.tlds, of)}" href="${valuePath(a)}" title="${
 		    many(t.tlds, "TLD")}, first seen on ${inWords(t.first)}">${
 		    esc(share(t.tlds, of))}<small>${count(t.tlds)}</small></a>`;
 	};
@@ -471,8 +494,6 @@ export function front(data: Data, view = FIRST_VIEW): string {
 		    }: ${names}${where.length > MOST_NAMED ? " and more" : ""
 		    }.`}</li>`;
 	}).join("\n");
-	const pairs = [...all.values()].sort((a, b) => b.tlds - a.tlds ||
-	    a.algorithm - b.algorithm || a.digestType - b.digestType);
 	const last = data.tlds.reduce<string | null>((m, t) =>
 	    t.lastRead !== null && (m === null || t.lastRead > m) ?
 	    t.lastRead : m, null);
@@ -488,7 +509,7 @@ zones we have read in which each algorithm and digest type is seen together.` :
 algorithm and digest type together. We have read the zones of ${count(read)} of
 them, so the true share may be higher.`} Darker is more. Every
 value that the ${RULES_LINK} would have registries accept is
-here, however rare. Last read on ${inWords(last!)}.</p>
+here, however rare, and so is every other that we have seen. Last read on ${inWords(last!)}.</p>
 ${grid(data, cell)}
 </section>
 <section>
@@ -506,7 +527,6 @@ href="/ds/tlds.txt">in one piece, as text</a>.</p>
 ${dots(data, view)}
 </section>
 <section class="folds">
-${denied(data, pairs)}
 ${[SEEN, STATED, RULES, SOURCES, TERMS].map(fold).join("\n")}
 </section>` });
 }
@@ -541,12 +561,13 @@ export function oneTld(data: Data, t: Tld, proofs: ProofRow[]): string {
 	const cell = (a: Value, d: Value) => {
 		const k = `${a.value}-${d.value}`;
 		const s = found.get(k);
+		const no = isDenied(a, d);
 		if (s === undefined)
-			return t.lastRead === null ? GAP : NOT_OBSERVED;
+			return no ? "" : t.lastRead === null ? GAP : NOT_OBSERVED;
 		const inside = isCurrent(s, t) ?
 		    `Seen<small>${rough(s.delegations)}</small>` :
 		    `Seen<small class="full">until ${inWords(s.last)}</small>`;
-		return `<a class="cell ${isCurrent(s, t) ? "s6" : "old"}" href="${
+		return `<a class="cell ${no ? "denied " : ""}${isCurrent(s, t) ? "s6" : "old"}" href="${
 		    proved.has(k) ? esc(proofPath(t.tld, k)) : `#p${k}`
 		    }" title="${many(s.delegations, "delegation")} on ${
 		    inWords(s.last)}">${inside}</a>`;
