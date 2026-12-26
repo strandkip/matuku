@@ -137,6 +137,24 @@ is "$(value first_soa) $(value last_soa)" '1 0' \
 
 { zone; soa example. | sed s/2026122500/2026122501/; } | count example >/dev/null
 is "$(value last_soa)" 0 'a last SOA with another serial does not count'
+is "$(value last) $(value soas) $(value lines_after) $(value last_serial)" \
+    'SOA 2 0 2026122501' 'and its serial is given'
+
+# How a zone ends, if not with its SOA. The one line that is added:
+# what the last line is said to be.
+while IFS='|' read -r line is
+do
+  { zone; soa example.; printf '%b\n' "$line"; } | count example >"$tmp/ending"
+  is "$(value last) $(value soas) $(value lines_after) $(value last_serial)" \
+      "$is 2 1 " "a last line that is $is is said to be"
+  is "$(grep -c 'secret' "$tmp/ending")" 0 'and nothing of it is printed'
+done <<'EOF'
+|empty
+; secret|comment
+secret.example.\t60\tin|odd
+secret.example.\t60\tin\tsecret.\tx|odd
+secret.example.\t60\tin\trrsig\tsoa 13 1 60 1 1 1 example. AAAA|RRSIG
+EOF
 
 { soa other.; zone; soa other.; } | count example >/dev/null
 is "$(value first_soa) $(value last_soa)" '0 0' \
@@ -170,8 +188,8 @@ is "$(value odd_ds) $(value signed) $(grep -c '^pair' "$tmp/odd") $(
 is "$(value descents)" 1 'an owner out of order is noticed'
 
 : | count example >/dev/null
-is "$(value lines) $(value first_soa) $(value delegations)" '0 0 0' \
-    'an empty file has nothing in it'
+is "$(value lines) $(value first_soa) $(value delegations) $(value last)" \
+    '0 0 0 ' 'an empty file has nothing in it'
 
 is "$(count example <"$tmp/example" | grep -c 'example')" 0 \
     'no name is printed but those to look up'
