@@ -216,7 +216,9 @@ test("a TLD's page keeps apart seen, seen before and not observed",
 
 test("each pair has a page, with where it is seen and the proofs", async () => {
 	const { get, ask, store } = await make();
-	await store.proofs([proof(Date.parse("2026-12-27T08:00Z"))]);
+	const at = Date.parse("2026-12-27T08:00Z");
+	await store.proofs([proof(at), { ...proof(at), tld: "." },
+	    { ...proof(at), tld: "museum", digestType: 4 }]);
 	// The root zone has the pair too, and is not a TLD. BIG has the most.
 	await store.readings("2026-12-27", parseResults([".", "big"].map((z) =>
 	    report(z, { delegations: "9000" }).replace(/(pair.*\n)+/,
@@ -233,7 +235,11 @@ test("each pair has a page, with where it is seen and the proofs", async () => {
 	    /<th scope="row"><a href="([^"]+)"/g)].map((m) => m[1]),
 	    ["/ds/tld/big", "/ds/tld/com", "/ds/root", "/ds/tld/museum"]);
 	assert.match(rowOf(page, ">com<"), /26 December 2026<\/td><td>27 December 2026<\/td><td class="num">2,100<\/td><td><a href="\/ds\/proof\/com\/13-2">Proof<\/a> of 27 December 2026</);
-	assert.match(rowOf(page, ">big<"), /No proof yet/);
+	assert.match(rowOf(page, ">Root zone<"),
+	    /<a href="\/ds\/root\/proof\/13-2">Proof</);
+	// A proof of another pair is none of this one.
+	for (const none of ["big", "museum"])
+		assert.match(rowOf(page, `>${none}<`), /No proof yet/);
 	assert.match(page, /href="\/ds\/algorithm\/13">Algorithm 13, N&#60;13&#62;<[^]*href="\/ds\/digest\/2">Digest type 2, /);
 	// It names no domain, so CC BY 4.0 covers it.
 	assert.doesNotMatch(page, /one\.com|may not be used for marketing/);
@@ -246,7 +252,7 @@ test("each pair has a page, with where it is seen and the proofs", async () => {
 	assert.equal(json.proposed, "accept");
 	assert.deepEqual(json.seen.map((x: any) => [x.tld, x.proof?.latest]),
 	    [["big", undefined], ["com", "2026-12-27T08:00:00.000Z"],
-	    [".", undefined], ["museum", undefined]]);
+	    [".", "2026-12-27T08:00:00.000Z"], ["museum", undefined]]);
 
 	// One not seen says so, and what cannot be is not there.
 	assert.match(await get("/ds/pair/19-4"), /<p>Not observed\. The /);
