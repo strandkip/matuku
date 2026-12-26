@@ -115,6 +115,14 @@ function fold([title, text]: Passage): string {
 	    linked(text)}</p></details>`;
 }
 
+// Several passages in one fold, each under a heading of its own.
+function foldAll(title: string, passages: Passage[]): string {
+	return `<details><summary>${esc(title)}</summary>
+${passages.map(([t, text]) => `<h3>${esc(t)}</h3><p>${linked(text)}</p>`)
+	    .join("\n")}
+</details>`;
+}
+
 // A passage with the draft's name as a link.
 const linked = (text: string): string => esc(text).replace(DRAFT_NAME,
     `<a href="${DRAFT}">${DRAFT_NAME}</a>`);
@@ -511,7 +519,7 @@ href="/ds/tlds.txt">in one piece, as text</a>.</p>
 ${dots(data, view)}
 </section>
 <section class="folds">
-${[SEEN, STATED, RULES, SOURCES, TERMS].map(fold).join("\n")}
+${foldAll("More Information", [SEEN, STATED, RULES, SOURCES, TERMS])}
 </section>` });
 }
 

@@ -118,6 +118,9 @@ than the evidence shows.
   does: left blank, it looked like a mistake. The digest types for private use,
   253 and 254, are always there, seen or not. Prefer a clear visualisation to a folded section, but not a
   wall of numbers.
+- Do not clutter any page with text if it can be avoided (Joe, 26 December
+  2026). A row of folded sections is clutter too: the front page has one,
+  More Information, at its foot, with every explanation under a subheading.
 - Cloudflare will not start a Container with an environment variable of
   more than 16,000 octets, so the zones go in several.
 - The credentials stay in the Worker, and the Container gets only the

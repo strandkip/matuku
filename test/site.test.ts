@@ -32,7 +32,7 @@ import { FIRST_HOUR } from "../src/run.ts";
 import { answer } from "../src/site.ts";
 import type { Statement } from "../src/statements.ts";
 import { CloudStore } from "../src/store.ts";
-import { rough, share } from "../src/words.ts";
+import { rough, RULES, SEEN, share, SOURCES, STATED, TERMS } from "../src/words.ts";
 import { FILE, render } from "../tools/art.ts";
 import { manyTlds, database, iana, MemoryBucket, report } from "./helpers.ts";
 
@@ -146,6 +146,12 @@ test("the front page has every value the draft accepts, however rare",
 	assert.deepEqual(cells(18), ["50%<small>1</small>", "none",
 	    "none", "none", "none"]);
 	assert.deepEqual(cells(19), ["none", "none", "none", "none", "none"]);
+	// One fold at the foot of the page has the rest.
+	assert.deepEqual([...page.matchAll(/<summary>([^<]*)/g)]
+	    .map((m) => m[1]), ["More Information"]);
+	assert.deepEqual([...page.slice(page.indexOf("<details>"))
+	    .matchAll(/<h3>([^<]*)<\/h3><p>[^<]/g)].map((m) => m[1]),
+	    [SEEN, STATED, RULES, SOURCES, TERMS].map(([title]) => title));
 	// The grid says all this, so no list says it again.
 	assert.ok(!page.includes("<h2>Post-quantum algorithms</h2>"));
 	assert.match(page, /signing <b class="warn">MUST NOT<\/b>/);
