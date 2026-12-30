@@ -26,7 +26,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { AUTHENTICATE, LINKS } from "../src/czds.ts";
-import { REGISTRIES, TLD_LIST, type Which } from "../src/iana.ts";
+import { ADDRESSES, REGISTRIES, TLD_LIST, type Family, type Which } from "../src/iana.ts";
 import type { Offers } from "../src/offers.ts";
 import { parseReport, type Report, type Source } from "../src/report.ts";
 import type { Reporter } from "../src/reporters.ts";
@@ -83,6 +83,21 @@ export function iana(which: Which): string {
 	    `</record></registry></registry>`;
 }
 
+// IANA's lists of addresses, with something for each RIR.
+export function addresses(family: Family): string {
+	const { who } = ADDRESSES[family];
+	const has: [string, string][] = family === "ipv4" ?
+	    [["001/8", "APNIC"], ["003/8", "Administered by ARIN"],
+	    ["017/8", "Apple Computer Inc."], ["041/8", "AFRINIC"],
+	    ["193/8", "RIPE NCC"], ["200/8", "LACNIC"]] :
+	    [["2001::/23", "IANA"], ["2001:200::/23", "APNIC"],
+	    ["2001:400::/23", "ARIN"], ["2001:600::/23", "RIPE NCC"],
+	    ["2800::/12", "LACNIC"], ["2c00::/12", "AFRINIC"]];
+	return `<registry><updated>2025-10-10</updated>${has.map(([p, w]) =>
+	    `<record><prefix>${p}</prefix><${who}>${w}</${who}></record>`)
+	    .join("")}</registry>`;
+}
+
 // A list of TLDs like IANA's: these, and enough others to be believed.
 export const manyTlds = (...tlds: string[]): string[] => [...tlds,
     ...Array.from({ length: 1000 }, (_, i) => `t${i}`)];
@@ -120,7 +135,7 @@ export class Fake {
 	offers: { day: string; at: number; offers: Offers }[] = [];
 	readings: { day: string; report: Report }[] = [];
 	finished: string[] = [];
-	registries: Which[] = [];
+	registries: (Which | Family)[] = [];
 	lists: { day: string; tlds: string[] }[] = [];
 	// Whether the store is out of order.
 	broken = false;
@@ -174,6 +189,7 @@ export class Fake {
 					this.works();
 					return this.overdue;
 				},
+				blocks: async () => [],
 				registry: async (which) => {
 					this.works();
 					this.registries.push(which);
@@ -217,7 +233,9 @@ export class Fake {
 	async answer(url: string, init: RequestInit): Promise<Response> {
 		const which = (Object.keys(REGISTRIES) as Which[]).find(
 		    (w) => REGISTRIES[w].url === url);
-		if (which === undefined && url !== TLD_LIST)
+		const family = (Object.keys(ADDRESSES) as Family[]).find(
+		    (f) => ADDRESSES[f].url === url);
+		if (which === undefined && family === undefined && url !== TLD_LIST)
 			this.asked.push({ url, init });
 		else if (which !== undefined)
 			this.ianaAsked++;
@@ -226,6 +244,8 @@ export class Fake {
 			return new Response(null, { status });
 		if (which !== undefined)
 			return new Response(iana(which));
+		if (family !== undefined)
+			return new Response(addresses(family));
 		if (url === TLD_LIST)
 			return new Response(tldList(manyTlds("com", "nl")));
 		if (url === AUTHENTICATE)

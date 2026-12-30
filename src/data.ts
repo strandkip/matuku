@@ -25,7 +25,7 @@
  * and digest type have been seen where.
  */
 
-import { KNOWN_BELOW, zoneFor } from "./below.ts";
+import { isReverse, KNOWN_BELOW, zoneFor } from "./below.ts";
 import { EXAMPLES, type Example } from "./examples.ts";
 import { dayOf } from "./offers.ts";
 import { FIRST_HOUR, MAX_RUN } from "./run.ts";
@@ -77,8 +77,11 @@ export interface Span extends Pair {
 export interface Watched extends Omit<Example, "owner"> {
 	// Its owner's name, if they want the credit. Nothing else of theirs gets here.
 	credit: string | null;
-	// The registry's zone that it is in.
-	zone: string;
+	// The registry's zone that it is in. For a reverse zone it is the one that
+	// has its DS records, null until we have found it, and an RIR runs it
+	// (decision 0009).
+	zone: string | null;
+	runBy: string | null;
 	// The first and last days on which we learnt what it had, if any.
 	firstLooked: string | null;
 	lastLooked: string | null;
@@ -192,6 +195,8 @@ export interface Data {
 	// sightings too, and here by zone.
 	watched: Watched[];
 	seenInWatched: Sighting[];
+	// The same for reverse zones, which are no part of any TLD.
+	seenInReverse: Sighting[];
 	root: { zone: Tld; sightings: Sighting[] } | null;
 	// What registries say, of all the TLDs or of the one asked for.
 	statements: Statement[];
@@ -297,7 +302,7 @@ export async function load(db: D1Database, now: number, tld?: string,
 	const [registries, days, tlds, sightings, looks, spans] = await db.batch<any>([
 		// SQLite takes parsed from the row that has the maximum.
 		db.prepare(`SELECT name, parsed, max(last_seen) FROM registries
-		    GROUP BY name`),
+		    WHERE name IN ('algorithms', 'digests') GROUP BY name`),
 		db.prepare("SELECT max(day) AS asked, " +
 		    "asked_at AS askedAt, (SELECT count(*) FROM root_tlds " +
 		    "WHERE last = (SELECT max(last) FROM root_tlds)) AS there " +
@@ -348,9 +353,9 @@ export async function load(db: D1Database, now: number, tld?: string,
 	const known = below.filter((z) => !lastRead.has(z) && (z === tld ||
 	    (tldOf(z) === tld && zones.length > 0))).map(unknown);
 	const watched = watchedFrom(examples, looks!.results, spans!.results, below)
-	    .filter((w) => tld === undefined || w.zone === tld ||
-		tldOf(w.zone) === tld);
-	const seenInWatched = seenIn(watched, byZone);
+	    .filter((w) => tld === undefined || (!isReverse(w.domain) &&
+		(w.zone === tld || tldOf(w.zone!) === tld)));
+	const seenInWatched = seenIn(inTlds(watched), byZone);
 	const total = one ? byZone : rollUpSeen(byZone);
 	const all = [...counted(zones), ...known].sort((a, b) =>
 	    Number(b.tld === tld) - Number(a.tld === tld) ||
@@ -368,6 +373,8 @@ export async function load(db: D1Database, now: number, tld?: string,
 		    rollUpSeen(seenInWatched)).filter((s) => !total.some((t) =>
 			t.tld === s.tld && key(t) === key(s)))],
 		zones: all, byZone, watched, seenInWatched,
+		seenInReverse: seenIn(watched.filter((w) =>
+		    isReverse(w.domain)), []),
 		root: root === undefined ? null : { zone: root,
 		    sightings: seen.filter((s) => s.tld === ROOT) },
 		statements: statements.filter((s) => tld === undefined ||
@@ -377,7 +384,8 @@ export async function load(db: D1Database, now: number, tld?: string,
 
 const watchedQueries = (db: D1Database): D1PreparedStatement[] => [
     db.prepare(`SELECT name, first_looked AS firstLooked,
-	last_looked AS lastLooked, last_tried AS lastTried, why FROM watched`),
+	last_looked AS lastLooked, last_tried AS lastTried, why, zone,
+	run_by AS runBy FROM watched`),
     db.prepare(`SELECT name, algorithm, digest_type AS digestType, first, last,
 	proved_at AS provedAt, server, verdict FROM watched_pairs
 	ORDER BY first, algorithm, digest_type`)];
@@ -385,13 +393,14 @@ const watchedQueries = (db: D1Database): D1PreparedStatement[] => [
 // Only the domains in the list. One taken out of it is not shown again, though
 // what we learnt of it is kept.
 function watchedFrom(examples: Example[],
-    looks: (Omit<Watched, keyof Example | "spans" | "credit" | "zone"> & { name: string })[],
+    looks: (Omit<Watched, keyof Example | "spans" | "credit"> & { name: string })[],
     spans: (Span & { name: string })[], below = KNOWN_BELOW): Watched[] {
 	return examples.map(({ owner, ...e }) => {
 		const { name: _, ...look } = looks.find((l) => l.name === e.domain) ??
 		    { name: "", firstLooked: null, lastLooked: null,
-		    lastTried: null, why: null };
-		return { ...e, ...look, zone: zoneFor(e.domain, below),
+		    lastTried: null, why: null, zone: null, runBy: null };
+		return { ...e, ...look, zone: isReverse(e.domain) ? look.zone :
+			zoneFor(e.domain, below),
 		    credit: owner?.credit ? owner.name : null,
 		    spans: spans.filter((s) =>
 		    s.name === e.domain).map(({ name: _, ...s }) => s) };
@@ -404,12 +413,16 @@ export async function loadWatched(db: D1Database, examples = EXAMPLES):
 	return watchedFrom(examples, looks!.results, spans!.results);
 }
 
+// Those that say something of a TLD.
+export const inTlds = (watched: Watched[]): Watched[] =>
+    watched.filter((w) => !isReverse(w.domain));
+
 // What the domains that we watch show of their zones that the zones themselves
 // did not, as one sighting for each zone and pair.
 function seenIn(watched: Watched[], byZone: Sighting[]): Sighting[] {
 	const inZone = new Set(byZone.map((s) => `${s.tld} ${key(s)}`));
 	const each = watched.flatMap((w) => grouped(w.spans, key).map(
-	    (mine): Sighting => ({ tld: w.zone, algorithm: mine[0]!.algorithm,
+	    (mine): Sighting => ({ tld: w.zone!, algorithm: mine[0]!.algorithm,
 		digestType: mine[0]!.digestType,
 		first: least(mine.map((s) => s.first)),
 		last: most(mine.map((s) => s.last)), delegations: 1,

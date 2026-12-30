@@ -23,7 +23,8 @@
  * IANA's registries of DNSSEC algorithm numbers and DS digest types: the
  * names, the references and the requirement levels that the pages show
  * beside what is observed. They change, so they are fetched, not written
- * down here, and each version is kept.
+ * down here, and each version is kept. Those of IP addresses say which RIR
+ * runs a reverse zone (decision 0009).
  */
 
 import { kid, kids, parseXml, XmlError, type Element } from "./xml.ts";
@@ -90,17 +91,8 @@ const LEVELS = new Set(["MUST", "MUST NOT", "RECOMMENDED",
     "NOT RECOMMENDED", "MAY"]);
 
 export function parseRegistry(which: Which, xml: string): Registry {
-	let root: Element;
-	try {
-		root = parseXml(xml);
-	} catch (e) {
-		if (e instanceof XmlError)
-			throw new IanaError(`${which}: ${e.message}`);
-		throw e;
-	}
-	const updated = words(root, "updated");
-	if (updated === null || !/^\d{4}-\d\d-\d\d$/.test(updated))
-		throw new IanaError(`${which}: no date`);
+	const root = rootOf(which, xml);
+	const updated = updatedOf(which, root);
 	const table = kids(root, "registry").find(
 	    (r) => r.attrs.id === REGISTRIES[which].table);
 	if (table === undefined)
@@ -119,6 +111,23 @@ export function parseRegistry(which: Which, xml: string): Registry {
 	return { updated, entries };
 }
 
+function rootOf(which: string, xml: string): Element {
+	try {
+		return parseXml(xml);
+	} catch (e) {
+		if (e instanceof XmlError)
+			throw new IanaError(`${which}: ${e.message}`);
+		throw e;
+	}
+}
+
+function updatedOf(which: string, root: Element): string {
+	const updated = words(root, "updated");
+	if (updated === null || !/^\d{4}-\d\d-\d\d$/.test(updated))
+		throw new IanaError(`${which}: no date`);
+	return updated;
+}
+
 // Every TLD in the root zone, as IANA lists them: a comment with the zone's
 // serial, and then a name a line, in capitals.
 export const TLD_LIST = "https://data.iana.org/TLD/tlds-alpha-by-domain.txt";
@@ -135,6 +144,87 @@ export function parseTlds(list: string): string[] {
 	if (new Set(tlds).size !== tlds.length || tlds.length < FEWEST_TLDS)
 		throw new IanaError(`TLDs: ${tlds.length} is not all of them`);
 	return tlds;
+}
+
+// Who has which addresses. IANA delegates a reverse zone to whoever has them.
+export type Family = "ipv4" | "ipv6";
+
+export const ADDRESSES: Record<Family, { url: string; who: string }> = {
+	ipv4: {
+		url: "https://www.iana.org/assignments/ipv4-address-space/ipv4-address-space.xml",
+		who: "designation",
+	},
+	ipv6: {
+		url: "https://www.iana.org/assignments/ipv6-unicast-address-assignments/ipv6-unicast-address-assignments.xml",
+		who: "description",
+	},
+};
+
+const RIRS = ["AFRINIC", "APNIC", "ARIN", "LACNIC", "RIPE NCC"];
+
+// Addresses that an RIR has.
+export interface Block {
+	family: Family;
+	// Its prefix in binary, like "00000001" for 1/8.
+	bits: string;
+	by: string;
+}
+
+export interface Blocks {
+	updated: string;
+	blocks: Block[];
+}
+
+// Only the blocks that are an RIR's.
+export function parseBlocks(family: Family, xml: string): Blocks {
+	const root = rootOf(family, xml);
+	const blocks: Block[] = [];
+	for (const r of kids(root, "record")) {
+		const prefix = words(r, "prefix");
+		const bits = prefix === null ? null : bitsOf(family, prefix);
+		if (bits === null)
+			throw new IanaError(`${family}: a record without a prefix`);
+		// Old blocks that an RIR looks after are "Administered by" it.
+		const by = words(r, ADDRESSES[family].who)
+		    ?.replace(/^Administered by /, "");
+		if (by !== undefined && RIRS.includes(by))
+			blocks.push({ family, bits, by });
+	}
+	if (!RIRS.every((r) => blocks.some((b) => b.by === r)))
+		throw new IanaError(`${family}: an RIR has nothing`);
+	return { updated: updatedOf(family, root), blocks };
+}
+
+// "001/8" or "2001:600::/23" in binary, or null.
+function bitsOf(family: Family, prefix: string): string | null {
+	const m = (family === "ipv4" ? /^(\d{1,3})\/(8)$/ :
+	    /^((?:[0-9a-f]{1,4}:){1,7}):\/(\d{1,3})$/i).exec(prefix);
+	if (m === null)
+		return null;
+	const [groups, base, width] = family === "ipv4" ?
+	    [[m[1]!], 10, 8] as const :
+	    [m[1]!.split(":").filter((g) => g !== ""), 16, 16] as const;
+	return groups.map((g) => parseInt(g, base).toString(2)
+	    .padStart(width, "0")).join("").padEnd(128, "0")
+	    .slice(0, Number(m[2]));
+}
+
+// The RIR with all of a reverse zone's addresses, or null.
+export function rirOf(blocks: Block[], zone: string): string | null {
+	const m = /^(.+)\.(in-addr|ip6)\.arpa$/.exec(zone);
+	if (m === null)
+		return null;
+	const family = m[2] === "ip6" ? "ipv6" : "ipv4";
+	const [label, base, width] = family === "ipv6" ?
+	    [/^[0-9a-f]$/, 16, 4] as const :
+	    [/^(0|[1-9]\d{0,2})$/, 10, 8] as const;
+	const labels = m[1]!.split(".").reverse();
+	if (!labels.every((l) => label.test(l)))
+		return null;
+	const bits = labels.map((l) => parseInt(l, base).toString(2)
+	    .padStart(width, "0")).join("");
+	return blocks.find((b) => b.family === family &&
+	    bits.startsWith(b.bits))?.by ?? null;
 }
 
 // The entry for a value from 0 to 255.

@@ -25,7 +25,8 @@
  * and IANA's registries as received.
  */
 
-import type { Registry, Which } from "./iana.ts";
+import { ADDRESSES, type Block, type Blocks, type Family,
+    type Registry, type Which } from "./iana.ts";
 import type { Offers } from "./offers.ts";
 import type { Look, Proof, Received, Wanted } from "./proof.ts";
 import { unread, type Report } from "./report.ts";
@@ -38,8 +39,10 @@ export interface Store {
 	readings(day: string, reports: Report[]): Promise<void>;
 	// Write the day's file.
 	finish(day: string): Promise<void>;
-	registry(which: Which, xml: string, parsed: Registry, at: number):
-	    Promise<void>;
+	registry(which: Which | Family, xml: string,
+	    parsed: Registry | Blocks, at: number): Promise<void>;
+	// The addresses that each RIR has, or none if we never got IANA's lists.
+	blocks(): Promise<Block[]>;
 	// Every TLD in the root zone on a day.
 	everyTld(day: string, tlds: string[]): Promise<void>;
 	// The names that last proved each pair in these TLDs, by TLD and then
@@ -212,8 +215,17 @@ export class CloudStore implements Store {
 		    JSON_TYPE);
 	}
 
-	async registry(which: Which, xml: string, parsed: Registry,
-	    at: number): Promise<void> {
+	async blocks(): Promise<Block[]> {
+		const { results } = await this.db.prepare(`
+			SELECT name, parsed, max(last_seen) FROM registries
+			WHERE name IN (SELECT value FROM json_each(?))
+			GROUP BY name`).bind(JSON.stringify(Object.keys(ADDRESSES)))
+		    .all<{ parsed: string }>();
+		return results.flatMap((r) => JSON.parse(r.parsed).blocks);
+	}
+
+	async registry(which: Which | Family, xml: string,
+	    parsed: Registry | Blocks, at: number): Promise<void> {
 		const hash = [...new Uint8Array(await crypto.subtle.digest(
 		    "SHA-256", new TextEncoder().encode(xml)))]
 		    .map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -294,7 +306,8 @@ export class CloudStore implements Store {
 			const pair = `${algorithm}-${digestType}`;
 			const object = watchedObject(name, pair);
 			const body = JSON.stringify({ notice: WATCH_NOTICE,
-			    zone: look.zone, algorithm, digestType, name,
+			    zone: look.zone, ...(look.runBy === undefined ? {} :
+				{ runBy: look.runBy }), algorithm, digestType, name,
 			    verdict: look.verdict,
 			    answers: answersJson(look.answers) });
 			// The first proof is there for good.
@@ -329,14 +342,18 @@ export class CloudStore implements Store {
 				at.server, look.verdict),
 			this.db.prepare(`
 				INSERT INTO watched (name, first_looked,
-				    last_looked, last_tried)
-				VALUES (?1, ?2, ?2, ?2)
+				    last_looked, last_tried, zone, run_by)
+				VALUES (?1, ?2, ?2, ?2, ?3, ?4)
 				ON CONFLICT DO UPDATE SET
 				    first_looked = coalesce(first_looked,
 					excluded.first_looked),
 				    last_looked = excluded.last_looked,
 				    last_tried = excluded.last_tried,
-				    why = NULL`).bind(name, day),
+				    zone = excluded.zone,
+				    run_by = excluded.run_by,
+				    why = NULL`).bind(name, day,
+			    look.runBy === undefined ? null : look.zone,
+			    look.runBy ?? null),
 		]);
 	}
 

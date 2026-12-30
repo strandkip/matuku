@@ -28,7 +28,8 @@ place of a source.
   29 December 2026).
 - **The list does not say which zone a domain is in** (Joe, 29 December 2026),
   since we can work it out: the longest name above it that is in `zones.json`
-  or reported on by its registry, or else the TLD.
+  or reported on by its registry, or else the TLD. Reverse zones are
+  another matter: see 0009.
 - **That has to be the zone with the DS record.**
   A DS record in anybody else's zone says nothing of the TLD. The proof holds
   us to it, since that zone has to have signed the DS records, and otherwise the
