@@ -56,5 +56,15 @@
 			"email": "karldyson@gmail.com",
 			"credit": true
 		}
+	},
+	{
+		"domain": "8.c.4.1.c.7.6.0.1.0.0.2.ip6.arpa",
+		"how": "other",
+		"notes": "RIPE portal",
+		"owner": {
+			"name": "Karl Dyson",
+			"email": "karldyson@gmail.com",
+			"credit": true
+		}
 	}
 ]

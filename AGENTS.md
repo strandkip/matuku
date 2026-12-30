@@ -36,8 +36,8 @@ than the evidence shows.
 - `src/run.ts`: what to do each hour and each minute, and with a report,
   with the network,
   storage, clock and Container passed in.
-- `src/iana.ts`: IANA's registries, and what the draft would accept and
-  deny by them. `src/xml.ts`, from whekau, reads the XML.
+- `src/iana.ts`: IANA's registries, what the draft would accept and
+  deny by them, and which RIR has which addresses. `src/xml.ts`, from whekau, reads the XML.
 - `src/proof.ts`: looking up a DS in the DNS, and validating it from the
   root zone. `src/dns/`: korimako's DNS code, copied unchanged; fix
   things there first. `test/dns/world.ts`: its fake DNS.
@@ -163,6 +163,11 @@ than the evidence shows.
 - A pair that only a watched domain shows is a `Sighting` with `watched` set:
   its `delegations` counts those domains, and never the zone's. `byZone` has
   none of them, and `seenInWatched` has only them (decision 0008).
+- Reverse zones in `examples.json` (Joe, 30 December 2026, decision 0009) are in
+  no count of TLDs: `inTlds()` in `src/data.ts` leaves them out, and
+  `seenInReverse` has only them. `reverse()` in `src/proof.ts` finds the zone in
+  the DNS, and `rirOf()` in `src/iana.ts` says who runs it. A `Watched` zone is
+  null until one has been found.
 - Put no domain in `examples.json` whose owner has not made it public for this
   or agreed, and nothing there that came by private e-mail (Joe, 29 December
   2026). Tests use made-up names. An `owner` in it stops at `watchedFrom()` in

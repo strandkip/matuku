@@ -47,8 +47,13 @@ export const KNOWN_BELOW: string[] = [...new Set([
     ...BELOW.flatMap((b) => b.zones),
     ...REPORTERS.flatMap((r) => r.zones).filter((z) => z.includes("."))])];
 
+// Whether a name is one for addresses. They are nobody's to register, and the
+// zone that has their DS records is found in the DNS (decision 0009).
+export const isReverse = (name: string): boolean =>
+    /\.(in-addr|ip6)\.arpa$/.test(name);
+
 // The registry's zone that a domain is in, or would be: the longest one that we
-// know of, or else its TLD.
+// know of, or else its TLD. It is not for reverse zones.
 export const zoneFor = (domain: string, below = KNOWN_BELOW): string =>
     below.filter((z) => domain.endsWith(`.${z}`))
 	.sort((a, b) => b.length - a.length)[0] ??

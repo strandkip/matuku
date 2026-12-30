@@ -44,8 +44,9 @@ import { TRUST_ANCHORS, type TrustAnchor } from "./dns/registry.ts";
 import { decodeMessage, encodeQuery, nameText, parseName, type Message } from
     "./dns/wire.ts";
 import { unread, type Candidates, type Report } from "./report.ts";
-import { zoneFor } from "./below.ts";
+import { isReverse, zoneFor } from "./below.ts";
 import type { Example } from "./examples.ts";
+import { rirOf, type Block } from "./iana.ts";
 import type { Store } from "./store.ts";
 
 const A = 1, NS = 2, SOA = 6, AAAA = 28, DS = 43, RRSIG = 46, DNSKEY_TYPE = 48;
@@ -88,6 +89,8 @@ export interface Proof {
 export interface Look {
 	name: string;
 	zone: string;
+	// The RIR that runs it, if it is one for addresses.
+	runBy?: string;
 	pairs: { algorithm: number; digestType: number }[];
 	verdict: Verdict;
 	answers: Received[];
@@ -107,9 +110,13 @@ export class Prover {
 	cache = new KeyCache();
 	above = new Map<string, Promise<Keys>>();
 	anchors: TrustAnchor[];
+	blocks: Block[];
 
-	// The anchors are IANA's, but for the tests.
-	constructor(t: Transport, anchors: TrustAnchor[] = TRUST_ANCHORS) {
+	// The anchors are IANA's, but for the tests. The blocks are only for
+	// reverse zones.
+	constructor(t: Transport, anchors: TrustAnchor[] = TRUST_ANCHORS,
+	    blocks: Block[] = []) {
+		this.blocks = blocks;
 		this.t = t;
 		this.anchors = anchors;
 	}
@@ -193,14 +200,15 @@ export class Prover {
 	// registry's zone, and to validate, as for any other proof. That there are
 	// none is only what the zone's server says, and is not proved.
 	async look({ domain: name }: Example): Promise<Look> {
-		const zone = zoneFor(name);
+		const { zone, ...by } = isReverse(name) ? await this.reverse(name) :
+		    { zone: zoneFor(name) };
 		const servers = await this.servers(zone);
 		let [answer] = await this.ask(servers, [[name, SOA]]);
 		if (answersItself(answer!))
 			[answer] = await this.ask(servers, [[name, DS]]);
 		const owner = lowerName(parseName(name));
 		if (says(answer!, owner, lowerName(parseName(zone))))
-			return { name, zone, pairs: [], verdict: "valid",
+			return { name, zone, ...by, pairs: [], verdict: "valid",
 			    answers: [answer as Received] };
 		const found = rdatas(answer!, owner, DS).map(parseDS)
 		    .filter((d) => d !== null);
@@ -209,8 +217,27 @@ export class Prover {
 		const verdict = await this.check(answer!, owner, DS, up, keys);
 		const pairs = new Map(found.map(({ algorithm, digestType }) =>
 		    [`${algorithm}/${digestType}`, { algorithm, digestType }]));
-		return { name, zone, pairs: [...pairs.values()], verdict,
+		return { name, zone, ...by, pairs: [...pairs.values()], verdict,
 		    answers: [answer as Received, ...keys.answers] };
+	}
+
+	// The zone that has a reverse zone's DS records, or would have, and the RIR
+	// that runs it (decision 0009). It has to be one that IANA delegates, since
+	// one further down is run by somebody who got addresses from the RIR.
+	private async reverse(name: string):
+	    Promise<{ zone: string; runBy: string }> {
+		const owner = lowerName(parseName(name));
+		const answer = await this.resolve(name, DS);
+		const up = parentOf(answer, owner);
+		const zone = plain(nameText(up));
+		const runBy = rirOf(this.blocks, zone);
+		const above = isReverse(zone) ?
+		    signerOf(await this.resolve(zone, DS), up) : [];
+		if (runBy === null || above.length !== 2)
+			throw new NoProof(this.blocks.length === 0 ?
+			    "we do not have IANA's lists of addresses yet" :
+			    "its DS records are not in a zone that an RIR runs");
+		return { zone, runBy };
 	}
 
 	// Addresses of the TLD's servers that a Worker can reach.
@@ -462,7 +489,8 @@ export async function lookAll(t: Transport, store: Store, day: string,
 	details?: Record<string, unknown>) => void,
     anchors = TRUST_ANCHORS): Promise<string[]> {
 	const end = t.now() + LONGEST;
-	const prover = new Prover(t, anchors);
+	const prover = new Prover(t, anchors, examples.some((e) =>
+	    isReverse(e.domain)) ? await store.blocks() : []);
 	const done: string[] = [];
 	for (const e of examples) {
 		if (t.now() >= end) {
@@ -591,6 +619,18 @@ function signerOf(answer: Received, name: Name): Name {
 			return lowerName(sig.signer);
 	}
 	throw new NoProof("no signature on the zone's DS");
+}
+
+// The zone that has a name's DS records or, if there are none, would.
+function parentOf(answer: Received, name: Name): Name {
+	const m = read(answer);
+	if (m.answer.length > 0)
+		return signerOf(answer, name);
+	const soa = m.authority.find((r) => r.type === SOA);
+	const zone = soa === undefined ? null : lowerName(ownerOf(soa));
+	if (zone === null || !isBelow(nameText(name), zone))
+		throw new NoProof("no zone above it");
+	return zone;
 }
 
 // The names in an order that has nothing to do with the alphabet, and is

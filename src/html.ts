@@ -24,7 +24,7 @@
  * through esc(): names and words from CZDS, IANA and the DNS are not ours.
  */
 
-import { key, tldOf, typeOf, type Data, type Pair, type ProofRow, type Sighting,
+import { inTlds, key, tldOf, typeOf, type Data, type Pair, type ProofRow, type Sighting,
     type Tld, type Value, type Watched } from "./data.ts";
 import { WAYS } from "./examples.ts";
 import type { Which } from "./iana.ts";
@@ -40,7 +40,7 @@ import { atTime, CONTACT, CONTRIBUTE, count, credit, DRAFT, DRAFT_NAME, fromWhom
     offerWords, pairName, pairPath, POST_QUANTUM, PRIVATE_USE, proofIn, proofPath, PROOFS, readTlds,
     rough, said, share, state, ruling, seenWords, SOURCE, speakOf, tally, TERMS,
     WATCHED_PATH, WATCHED_TERMS, WATCHED_WORDS, watchedProof, watchedProofIn,
-    seenInWords, wayIn, whereSaid, whereSeen, why, zoneName, zonePath, type Passage } from "./words.ts";
+    REVERSE_WORDS, seenInWords, wayIn, whereIn, whereReverse, whereSaid, whereSeen, why, zoneName, zonePath, type Passage } from "./words.ts";
 
 export function esc(s: string): string {
 	return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -453,9 +453,9 @@ function dots(data: Data, asked: View): string {
 	const { columns, accepted } = columnsFor(data, sightings);
 	const seen = valuesIn(sightings);
 	const zoned = valuesIn(sightings.filter((s) => !s.watched));
-	const domains = new Set(data.watched.filter((w) => w.spans.length > 0)
-	    .map((w) => tldOf(w.zone)));
-	const watching = data.watched.length > 0;
+	const domains = new Set(inTlds(data.watched)
+	    .filter((w) => w.spans.length > 0).map((w) => tldOf(w.zone!)));
+	const watching = inTlds(data.watched).length > 0;
 	const said = stands(data.statements);
 	const id = (v: Value) => `${v.which[0]}${v.value}`;
 	// A value with no column is nothing to sort by.
@@ -749,12 +749,13 @@ export function onePair(data: Data, p: Pair, proofs: Map<string, ProofRow>):
 	const a = data.registries.value("algorithms", p.algorithm);
 	const d = data.registries.value("digests", p.digestType);
 	const seen = whereSeen(data, p);
+	const reverse = whereReverse(data, p);
 	const value = (v: Value, what: string) => `<li><a href="${valuePath(v)
 	    }">${what} ${v.value}, ${esc(v.name)}</a>: ${levelWords(v)}</li>`;
 	return page({ title: `${pairName(a, d)}, on tldparams`,
 	    path: pairPath(p), fresh: data.fresh, body: `<div class="title"><h1
 class="small">Algorithm ${a.value} with digest type ${d.value}</h1>
-<p>${seen.length === 0 ? "Not observed." : esc(seenWords(data, seen))} The ${
+<p>${esc(seenWords(data, p))} The ${
 	    RULES_LINK} ${esc(ruling(data, p))}</p></div>
 <section>
 <ul>
@@ -771,6 +772,16 @@ that has this pair.</p>
 ${seen.map((s) => `<tr><th scope="row">${tldLink(s.tld)}</th>${
 	    evidenceOf(s, proofs.get(s.tld), !s.watched ? undefined :
 		watchedProofIn(data, p, s.tld))}</tr>`).join("\n")}
+</tbody></table></div>
+</section>`}${reverse.length === 0 ? "" : `<section>
+<h2>Reverse zones</h2>
+<p class="sub">${esc(REVERSE_WORDS)}</p>
+<div class="wide"><table class="lines"><thead><tr><th scope="col">Zone</th><th
+scope="col">Run by</th><th scope="col">First seen</th><th scope="col">Last
+seen</th><th scope="col">Signed answer from the DNS</th></tr></thead><tbody>
+${reverse.map((s) => `<tr><th scope="row">${esc(s.tld)}</th><td>${esc(s.runBy)
+	    }</td><td>${inWords(s.first)}</td><td>${inWords(s.last)}</td><td><a
+href="${esc(watchedProofIn(data, p, s.tld)!)}">Proof</a></td></tr>`).join("\n")}
 </tbody></table></div>
 </section>`}` });
 }
@@ -928,7 +939,8 @@ contribute</a></p>` : `<section>
 	    day(last)}</span>`}</th></tr></thead><tbody>
 ${watched.map((w) => `<tr><th scope="row">${w.source === undefined ? esc(w.domain) :
 	    `<a href="${esc(w.source)}">${esc(w.domain)}</a>`}${ours(w)}<small>${
-	    `<a href="${esc(zonePath(w.zone))}">${esc(zoneName(w.zone))}</a>`}. ${esc(WAYS[w.how])}.${
+	    w.zone === null || w.runBy !== null ? esc(whereIn(w)) :
+	    `<a href="${esc(zonePath(w.zone))}">${esc(whereIn(w))}</a>`}. ${esc(WAYS[w.how])}.${
 	    esc(credit(w))}</small></th><td>${strip(w)}</td></tr>`)
 	    .join("\n")}
 </tbody></table>

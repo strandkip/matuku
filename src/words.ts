@@ -214,6 +214,8 @@ export const CONTRIBUTE: { title: string; parts: Part[] }[] = [
 	    "not, this site shows neither your name nor your address, but " +
 	    "**anyone can read the list on GitHub**, so leave out `email` if " +
 	    "you would rather.",
+	    "A reverse zone will do too, if its DS record is in a zone that a " +
+	    "Regional Internet Registry runs.",
 	    "Please add only domains of your own. If you would rather not use " +
 	    "GitHub, write to us."] },
 ];
@@ -331,7 +333,11 @@ export const offerWords = (x: Transfer): string =>
 // A domain that we watch: how its DS records got in, and whose it is.
 export const credit = (w: Watched): string => w.credit === null ? "" :
     ` Thanks to ${w.credit}.`;
-export const wayIn = (w: Watched): string => `${zoneName(w.zone)}. ${
+// The zone that it is in, and who runs that if it is one for addresses.
+export const whereIn = (w: Watched): string => w.zone === null ?
+    "A reverse zone" : zoneName(w.zone) +
+	(w.runBy === null ? "" : `, run by ${w.runBy}`);
+export const wayIn = (w: Watched): string => `${whereIn(w)}. ${
     WAYS[w.how]}.${credit(w)}`;
 export const WATCHED_PATH = "/ds/domains";
 export const watchedProof = (name: string, p: Pair): string =>
@@ -373,6 +379,17 @@ export const whereSeen = (data: Data, p: Pair): Sighting[] =>
 	.sort((a, b) => b.delegations - a.delegations ||
 	    (a.tld < b.tld ? -1 : 1));
 
+// The reverse zones in which a pair is seen, and who runs each.
+export const whereReverse = (data: Data, p: Pair):
+    (Sighting & { runBy: string })[] => data.seenInReverse
+	.filter((s) => key(s) === key(p))
+	.map((s) => ({ ...s, runBy: data.watched.find((w) =>
+	    w.zone === s.tld)!.runBy! }))
+	.sort((a, b) => a.tld < b.tld ? -1 : 1);
+
+export const REVERSE_WORDS = "Zones for IP addresses, each run by a Regional " +
+    "Internet Registry (RIR). They count in no number of TLDs.";
+
 // What the proposed rules would have a registry do with a pair.
 export const ruling = (data: Data, p: Pair): string => {
 	const denied = data.registries.denies(p);
@@ -381,7 +398,11 @@ export const ruling = (data: Data, p: Pair): string => {
 };
 
 // In how many TLDs a pair is seen.
-export function seenWords(data: Data, seen: Sighting[]): string {
+export function seenWords(data: Data, p: Pair): string {
+	const seen = whereSeen(data, p);
+	if (seen.length === 0)
+		return whereReverse(data, p).length === 0 ? "Not observed." :
+		    "Not observed in any TLD.";
 	const read = readTlds(data);
 	const n = new Set(seen.map((s) => tldOf(s.tld))
 	    .filter((t) => t !== ROOT)).size;
@@ -468,7 +489,11 @@ export const WATCHED: Passage = ["Domains that we watch",
     "any other pair, and a pair that it shows counts as seen in the TLD. It " +
     "adds nothing to the number of domains, or of TLDs whose zones we have " +
     "read, and what it does not show stays as it was. We choose domains that " +
-    "are unusual, so they say nothing of what is common."];
+    "are unusual, so they say nothing of what is common. One may be a reverse " +
+    "zone, for IP addresses. We show that under the zone that has its DS " +
+    "record and the Regional Internet Registry that runs that zone, and it is " +
+    "in no count of TLDs. If addresses have moved from one of those to " +
+    "another, the DS record may have come from the other."];
 
 export const STATED: Passage = ["What a registry says",
     "Some registries say which algorithms and digest types they accept, in " +

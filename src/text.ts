@@ -32,7 +32,7 @@ import { atTime, CONTACT, CONTRIBUTE, count, DRAFT, fromWhom, invitation, inWord
     KINDS, levels, LICENCE, many, METHOD, noData, isSum, offerOf, offerWords, pairName, pairPath, PRIVATE_USE,
     proofIn, proofPath, readTlds, state, ruling, said, seenWords, unmarked,
     SITE, speakOf, tally, seenInWords, WATCHED_PATH, WATCHED_TERMS,
-    watchedProof, watchedProofIn, wayIn, whereSaid, whereSeen, why, zoneName, zonePath } from "./words.ts";
+    watchedProof, watchedProofIn, wayIn, whereReverse, whereSaid, whereSeen, REVERSE_WORDS, why, zoneName, zonePath } from "./words.ts";
 
 // Columns lined up, the first to the left and the others too, with no
 // blanks at the ends of lines.
@@ -201,10 +201,10 @@ export function oneValue(data: Data, v: Value): string {
 export function onePair(data: Data, p: Pair, proofs: Map<string, ProofRow>):
     string {
 	const seen = whereSeen(data, p);
+	const reverse = whereReverse(data, p);
 	return `${pairName(data.registries.value("algorithms", p.algorithm),
 	    data.registries.value("digests", p.digestType))}\n${SITE}${
-	    pairPath(p)}\n\n` + wrap(`${seen.length === 0 ? "Not observed." :
-	    seenWords(data, seen)} The proposed rules ${ruling(data, p)}`) + "\n" +
+	    pairPath(p)}\n\n` + wrap(`${seenWords(data, p)} The proposed rules ${ruling(data, p)}`) + "\n" +
 	    (seen.length === 0 ? "" : table([["ZONE", "DELEGATIONS", "FIRST",
 		"LAST", "PROOF"], ...seen.map((s) => {
 		const proof = proofs.get(s.tld);
@@ -214,7 +214,12 @@ export function onePair(data: Data, p: Pair, proofs: Map<string, ProofRow>):
 		return [s.tld, count(s.delegations), s.first, s.last,
 		    proof === undefined ? "-" :
 		    `${SITE}${proofPath(s.tld, key(p))}.txt`];
-	    })]) + "\n") + TERMS_LINE;
+	    })]) + "\n") +
+	    (reverse.length === 0 ? "" : `Reverse zones\n\n${
+		wrap(REVERSE_WORDS)}\n` + table([["ZONE", "RUN BY", "FIRST",
+		"LAST", "PROOF"], ...reverse.map((s) => [s.tld, s.runBy, s.first,
+		s.last, `${SITE}${watchedProofIn(data, p, s.tld)}.txt`])]) +
+		"\n") + TERMS_LINE;
 }
 
 export function proof(data: Data, tld: string, p: Pair, first: Stored,
@@ -290,6 +295,7 @@ export function frontJson(data: Data): unknown {
 }
 
 const watchedJson = (w: Watched) => ({ domain: w.domain, zone: w.zone,
+    runBy: w.runBy,
     how: w.how, ours: w.ours ?? false, source: w.source ?? null,
     notes: w.notes ?? null, credit: w.credit,
     firstLooked: w.firstLooked, lastLooked: w.lastLooked,
@@ -343,7 +349,11 @@ export function onePairJson(data: Data, p: Pair,
 		last: s.last, delegations: s.delegations,
 		...(s.watched ? { watched: true } : {}),
 		proof: s.watched ? watchedUrl(watchedProofIn(data, p, s.tld)) :
-		    proofJson(proofs.get(s.tld)) })) };
+		    proofJson(proofs.get(s.tld)) })),
+	    seenInReverseZones: whereReverse(data, p).map((s) => ({
+		zone: s.tld, runBy: s.runBy, first: s.first, last: s.last,
+		domains: s.delegations,
+		proof: watchedUrl(watchedProofIn(data, p, s.tld)) })) };
 }
 
 export function oneValueJson(data: Data, v: Value): unknown {

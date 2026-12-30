@@ -35,8 +35,9 @@
 
 import { authenticate, CzdsError, offered, USER_AGENT, type Fetch } from
     "./czds.ts";
-import { IanaError, parseRegistry, parseTlds, REGISTRIES, TLD_LIST,
-    type Which } from "./iana.ts";
+import { ADDRESSES, IanaError, parseBlocks, parseRegistry, parseTlds, REGISTRIES,
+    TLD_LIST, type Family, type Which } from "./iana.ts";
+import { isReverse } from "./below.ts";
 import { dayOf, NO_OFFERS, update, type Offers } from "./offers.ts";
 import { EXAMPLES, type Example } from "./examples.ts";
 import { lookAll, proveAll, proveZones } from "./proof.ts";
@@ -101,6 +102,8 @@ export interface State {
 	again?: string;
 	// The domains in examples.json that have been looked up on a day.
 	watched?: { day: string; names: string[] };
+	// The last day on which IANA's lists of addresses were fetched.
+	addresses?: string;
 	// Days whose files are still to be written.
 	unwritten?: string[];
 }
@@ -258,6 +261,7 @@ async function watch(world: World): Promise<void> {
 		    !names.includes(e.domain));
 		if (due.length === 0)
 			return;
+		await addresses(world, day, due);
 		const found = await lookAll(world.dns, world.store, day, due,
 		    world.log);
 		// Reports may have come meanwhile.
@@ -362,6 +366,30 @@ async function registries(world: World): Promise<boolean> {
 		    { why: String(e) });
 		return false;
 	}
+}
+
+// The same for its lists of who has which addresses, once a day, if there is a
+// reverse zone to look up.
+async function addresses(world: World, day: string, due: Example[]):
+    Promise<void> {
+	if (!due.some((e) => isReverse(e.domain)) ||
+	    (await world.load())?.addresses === day)
+		return;
+	try {
+		for (const family of Object.keys(ADDRESSES) as Family[]) {
+			const xml = await fromIana(world, family,
+			    ADDRESSES[family].url);
+			await world.store.registry(family, xml,
+			    parseBlocks(family, xml), world.now());
+		}
+	} catch (e) {
+		world.log("could not get IANA's lists of addresses",
+		    { why: String(e) });
+		return;
+	}
+	const state = structuredClone(await world.load() ?? NEW_STATE);
+	state.addresses = day;
+	await world.save(state);
 }
 
 // The same for the list of every TLD.

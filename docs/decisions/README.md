@@ -14,3 +14,4 @@ and why.
 | [0006](0006-zones-below-a-tld.md) | Zones below a TLD | Accepted |
 | [0007](0007-one-report-from-every-collector.md) | One report, from every collector | Accepted |
 | [0008](0008-domains-that-we-watch.md) | Domains that we watch | Accepted |
+| [0009](0009-reverse-zones.md) | Reverse zones among them | Accepted |
