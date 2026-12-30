@@ -16,5 +16,45 @@
 			"email": "jabley@strandkip.nl",
 			"credit": true
 		}
+	},
+	{
+		"domain": "karld.blog",
+		"how": "other",
+		"notes": "code that runs from cron, watches the CDS and updates the TLD via the registrar's API",
+		"owner": {
+			"name": "Karl Dyson",
+			"email": "karldyson@gmail.com",
+			"credit": true
+		}
+	},
+	{
+		"domain": "karldyson.org",
+		"how": "other",
+		"notes": "code that runs from cron, watches the CDS and updates the TLD via the registrar's API",
+		"owner": {
+			"name": "Karl Dyson",
+			"email": "karldyson@gmail.com",
+			"credit": true
+		}
+	},
+	{
+		"domain": "c.je",
+		"how": "other",
+		"notes": "manual insertion of the DS",
+		"owner": {
+			"name": "Karl Dyson",
+			"email": "karldyson@gmail.com",
+			"credit": true
+		}
+	},
+	{
+		"domain": "nsec3.uk",
+		"how": "registrar",
+		"notes": "registrar web portal",
+		"owner": {
+			"name": "Karl Dyson",
+			"email": "karldyson@gmail.com",
+			"credit": true
+		}
 	}
 ]
